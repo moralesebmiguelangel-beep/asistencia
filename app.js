@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -169,8 +169,8 @@ function bajaVigente(s) { return (s.bajas || []).find(b => !b.hasta) || null; }
 function bajaEn(s, f) { return (s.bajas || []).find(b => b.desde <= f && (!b.hasta || f < b.hasta)) || null; }
 /* ---- Escuelas y materias ---- */
 const ESCUELAS_PRECARGADAS = [
-  { id: '202', corto: 'EST 202', nombre: 'Escuela Secundaria Técnica No. 202 “Gustavo Baz Prada”' },
-  { id: '184', corto: 'EST 184', nombre: 'Escuela Secundaria Técnica No. 184 “Profr. Carlos Hank González”', cct: '15DST0194O' },
+  { id: '202', corto: 'EST 202', nombre: 'Escuela Secundaria Técnica No. 202 “Gustavo Baz Prada”', cct: '15DST0211O' },
+  { id: '184', corto: 'EST 184', nombre: 'Escuela Secundaria Técnica No. 184 “Carlos Hank González”', cct: '15DST0194O' },
 ];
 const ORDEN_MAT = ['TEC', 'ART', 'TUT'];
 function escuelas() { const e = config().escuelas; return Array.isArray(e) && e.length ? e : ESCUELAS_PRECARGADAS; }
@@ -293,7 +293,7 @@ function render() {
   if (['lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista) && r.args[0] && grupo(r.args[0])) fijarEscuela(escDe(r.args[0]));
   if (r.vista === 'e' && r.args[0]) fijarEscuela(r.args[0]);
   const ng = $('nav a[data-nav=grupos]'); if (ng) ng.href = escActual() ? '#/e/' + escActual() : '#/';
-  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'grupos' && ['', 'e', 'grupos', 'inicio'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'grupo', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'lista' && ['trabajos', 'trabajo'].includes(r.vista))));
+  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'grupos' && ['', 'e', 'grupos', 'inicio'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'grupo', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'lista' && ['trabajos', 'trabajo'].includes(r.vista)) || (a.dataset.nav === 'bitacora' && r.vista === 'inc')));
   pintarBarraEscuela(r);
   const v = $('#vista');
   v.onclick = null;
@@ -311,6 +311,8 @@ function render() {
       case 'trabajo': vistaTrabajo(v, r.args[0], r.args[1]); break;
       case 'conflictos': vistaConflictos(v); break;
       case 'horario': vistaHorario(v); break;
+      case 'bitacora': vistaBitacora(v); break;
+      case 'inc': vistaIncidencia(v, r.args[0]); break;
       default: vistaInicio(v);
     }
   } catch (e) { console.error(e); v.innerHTML = `<div class="error">Ocurrió un error al mostrar esta pantalla: ${h(e.message)}</div>`; }
@@ -418,6 +420,7 @@ function vistaLista(v, gid, mArg) {
     const b = ev.target.closest('[data-acc]'); if (!b) return;
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
+    if (acc === 'inc') { abrirIncidencia(b.dataset.s, S.fechaLista, m); return; }
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaLista = diaDeClaseVecino(gid, S.fechaLista, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'todos') marcarTodos(gid);
@@ -463,8 +466,9 @@ function filaAlumno(s, i, f, m = S.mat || 'TEC') {
   const e = estado(s.id, f, m);
   const cls = e || 'N';
   const dis = listaBloqueada(s.g, f, m) ? ' disabled' : '';
+  const nInc = incDe(s.id, f).length;
   return `<li class="alumno st-${cls}" id="al-${h(s.id)}">
-    <div class="nom">${avatar(s)}<span class="nom-t"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><span class="estado-txt ${cls}">${e === 'A' ? '✓ ' : e === 'F' ? '✗ ' : ''}${ESTADO_TXT[e]}</span></div>
+    <div class="nom">${avatar(s)}<span class="nom-t" data-acc="inc" data-s="${h(s.id)}" role="button" tabindex="0" title="Anotar incidencia"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><button type="button" class="b-inc${nInc ? ' con' : ''}" data-acc="inc" data-s="${h(s.id)}" aria-label="Incidencia de ${h(nombreCompleto(s))}">📝${nInc ? `<b>${nInc}</b>` : ''}</button><span class="estado-txt ${cls}">${e === 'A' ? '✓ ' : e === 'F' ? '✗ ' : ''}${ESTADO_TXT[e]}</span></div>
     <div class="botones">
       <button class="b-est A" data-acc="A" data-s="${h(s.id)}" aria-pressed="${e === 'A'}"${dis}>${e === 'A' ? '✓ ' : ''}Asistencia</button>
       <button class="b-est F" data-acc="F" data-s="${h(s.id)}" aria-pressed="${e === 'F'}"${dis}>${e === 'F' ? '✗ ' : ''}Falta</button>
@@ -1469,6 +1473,362 @@ function imprimir(lista, plantilla = htmlConcentrado, campo = 'fechas') {
   setTimeout(() => window.print(), 50);
 }
 
+/* ---------------- Bitácora de incidencias ---------------- */
+const LOGO_DGEST = 'data:image/png;base64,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';
+const DATOS_BIT = {
+  '202': { nombre: 'Escuela Secundaria Técnica No. 202 “Gustavo Baz Prada”', ubic: 'Geovillas del Nevado, San Fco. Tlalcilalcalpan, Almoloya de Juárez, Méx.', cct: '15DST0211O', turno: 'Matutino', zona: 'VI', sector: '1', director: 'Cuauhtémoc Rojo Domínguez' },
+  '184': { nombre: 'Escuela Secundaria Técnica No. 184 “Carlos Hank González”', ubic: 'Calle Monterrey S/N, Rancho Carbajal, San Fco. Tlalcilalcalpan, C.P. 50940, Almoloya de Juárez, Méx.', cct: '15DST0194O', turno: 'Matutino', zona: 'VI', sector: '1', director: 'Margarita Sánchez Viveros' },
+};
+const DOCENTE_BIT = 'Profr. Miguel Ángel Morales Eb';
+const TIPOS_INC = [['fis', 'Agresión física'], ['ver', 'Agresión verbal'], ['aco', 'Acoso escolar'], ['dan', 'Daño a material'], ['cel', 'Uso de celular'], ['acc', 'Accidente'], ['sal', 'Situación de salud'], ['otr', 'Otra']];
+const LUGARES = ['Aula de Tecnología (Informática)', 'Aula de Artes', 'Salón de clases', 'Patio', 'Pasillo', 'Cancha', 'Sanitarios', 'Entrada / salida', 'Laboratorio'];
+// Puntos clave: [clave, texto, tipos relacionados]. El texto continúa la frase «se observó que [alumno]: …»
+const HECHOS = [
+  ['g1', 'interrumpió la clase en repetidas ocasiones', 'gen'],
+  ['g2', 'no atendió las indicaciones del docente después de varios llamados', 'gen'],
+  ['g3', 'se negó a realizar la actividad de la clase', 'gen'],
+  ['g4', 'salió del aula sin autorización', 'gen'],
+  ['g5', 'se presentó a la clase sin el material solicitado', 'gen'],
+  ['f1', 'empujó a un(a) compañero(a)', 'fis'],
+  ['f2', 'golpeó a un(a) compañero(a)', 'fis'],
+  ['f3', 'participó en un intercambio de golpes con un(a) compañero(a)', 'fis'],
+  ['f4', 'realizó juegos bruscos con sus compañeros(as)', 'fis'],
+  ['v1', 'se dirigió con palabras altisonantes a un(a) compañero(a)', 'ver'],
+  ['v2', 'insultó a un(a) compañero(a)', 'ver'],
+  ['v3', 'respondió de manera irrespetuosa al docente', 'ver'],
+  ['v4', 'hizo burlas o comentarios ofensivos hacia sus compañeros(as)', 'ver'],
+  ['a1', 'molestó de forma reiterada a un(a) compañero(a)', 'aco'],
+  ['a2', 'puso apodos ofensivos a un(a) compañero(a)', 'aco'],
+  ['a3', 'excluyó a un(a) compañero(a) de las actividades del grupo', 'aco'],
+  ['a4', 'fue señalado(a) por un(a) compañero(a) que manifestó sentirse molestado(a) de forma constante', 'aco'],
+  ['d1', 'dañó equipo de cómputo del aula', 'dan'],
+  ['d2', 'rayó o maltrató el mobiliario escolar', 'dan'],
+  ['d3', 'dañó material de un(a) compañero(a)', 'dan'],
+  ['d4', 'manipuló el equipo o la instalación eléctrica sin autorización', 'dan'],
+  ['c1', 'utilizó el teléfono celular durante la clase sin autorización', 'cel'],
+  ['c2', 'tomó fotografías o grabó video sin autorización', 'cel'],
+  ['c3', 'continuó usando el celular después de la indicación de guardarlo', 'cel'],
+  ['x1', 'sufrió una caída dentro del aula', 'acc'],
+  ['x2', 'se lesionó durante la actividad', 'acc'],
+  ['x3', 'resultó lesionado(a) de forma accidental por un(a) compañero(a)', 'acc'],
+  ['s1', 'manifestó sentirse mal (dolor de cabeza, de estómago u otro malestar)', 'sal'],
+  ['s2', 'presentó mareo o desvanecimiento', 'sal'],
+  ['s3', 'se mostró decaído(a) y sin ánimo durante la clase', 'sal'],
+];
+const TESTIGOS = [['t1', 'Compañeros(as) del grupo'], ['t2', 'Prefecto(a) de turno'], ['t3', 'Otro(a) docente'], ['t4', 'No hubo testigos']];
+const MEDIDAS = [
+  ['m1', 'se dialogó con el (la) estudiante sobre lo ocurrido y las normas de convivencia'],
+  ['m2', 'se hizo un llamado de atención verbal'],
+  ['m3', 'se reubicó al (a la) estudiante dentro del aula'],
+  ['m4', 'se retuvo el teléfono celular y se entregó a Dirección / Prefectura'],
+  ['m5', 'se canalizó a Orientación / Trabajo Social'],
+  ['m6', 'se informó a la Dirección de la escuela'],
+  ['m7', 'se comunicó por teléfono con la madre, el padre o la persona tutora'],
+  ['m8', 'se citó a la madre, el padre o la persona tutora'],
+  ['m9', 'se brindó atención inmediata y se canalizó para su valoración'],
+  ['m10', 'se separó a los (las) estudiantes involucrados(as)'],
+];
+const ACUERDOS = [
+  ['k1', 'respetar el reglamento escolar y las normas de convivencia'],
+  ['k2', 'ofrecer una disculpa a la persona afectada'],
+  ['k3', 'reparar o reponer el material dañado'],
+  ['k4', 'no utilizar el teléfono celular durante las clases'],
+  ['k5', 'cumplir con las actividades de la clase'],
+  ['k6', 'dar seguimiento al caso desde Orientación'],
+  ['k7', 'que la familia dé seguimiento en casa'],
+];
+const EVIDENCIAS = [['e1', 'Fotografía'], ['e2', 'Reporte de prefectura'], ['e3', 'Objeto retenido'], ['e4', 'Declaración escrita de testigos'], ['e5', 'Constancia médica']];
+
+function datosBit(esc) { const base = DATOS_BIT[esc] || { nombre: nombreEscuelaReporte(esc), cct: escuela(esc).cct || '' }; return { ...base, ...((config().bitacora || {})[esc] || {}) }; }
+function docenteBit() { return (config().bitacora || {}).docente || DOCENTE_BIT; }
+function incidencia(id) { const it = S.items.get('o:' + id); return it && !it.del ? it.d : null; }
+function incidencias(esc) { return vivos('o').map(i => i.d).filter(d => !esc || d.esc === esc).sort((a, b) => (a.folio || 0) - (b.folio || 0) || (a.f + a.hora).localeCompare(b.f + b.hora)); }
+function incDe(sid, f) { return vivos('o').map(i => i.d).filter(d => d.s === sid && (!f || d.f === f)); }
+function cicloEsc() { const c = config(); return [c.inicio || '2026-08-01', c.fin || '2027-07-31']; }
+function sigFolio(esc) { const [a, b] = cicloEsc(); return Math.max(0, ...incidencias(esc).filter(d => d.f >= a && d.f <= b).map(d => Number(d.folio) || 0)) + 1; }
+function folioTxt(n) { return String(n || '').padStart(3, '0'); }
+function horaAhora() { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); }
+function lugarDefecto(m) { return m === 'ART' ? 'Aula de Artes' : m === 'TUT' ? 'Salón de clases' : 'Aula de Tecnología (Informática)'; }
+function tiposTxt(d) { return TIPOS_INC.filter(([k]) => (d.tipos || []).includes(k)).map(([k, t]) => k === 'otr' && d.otra ? 'Otra: ' + d.otra : t).join(', '); }
+function chips(nombre, lista, sel, extra = '') { return `<div class="chips">${lista.map(([k, t]) => `<label class="chip${extra}"><input type="checkbox" name="${nombre}" value="${k}"${(sel || []).includes(k) ? ' checked' : ''}><span>${h(t)}</span></label>`).join('')}</div>`; }
+function leerChips(raiz, nombre) { return $$(`input[name="${nombre}"]:checked`, raiz).map(i => i.value); }
+function listaFrase(xs) {
+  if (xs.length <= 1) return xs[0] || '';
+  const compuesto = xs.some(x => / y |,/.test(x));
+  return xs.slice(0, -1).join(compuesto ? '; ' : ', ') + (compuesto ? (xs.length > 2 ? '; y ' : ', y ') : ' y ') + xs[xs.length - 1];
+}
+function enLugar(l) {
+  const t = String(l || '').trim(); if (!t) return '';
+  const low = t.charAt(0).toLowerCase() + t.slice(1), w = norm(t.split(/[\s/]/)[0]);
+  const art = { aula: 'el', salon: 'el', patio: 'el', pasillo: 'el', laboratorio: 'el', taller: 'el', cancha: 'la', entrada: 'la', salida: 'la', biblioteca: 'la', direccion: 'la', sanitarios: 'los', banos: 'los' }[w];
+  return art ? `${art} ${low}` : t;
+}
+function frase(t) { t = String(t || '').trim(); return t ? (t.charAt(0).toUpperCase() + t.slice(1)).replace(/([^.!?])$/, '$1.') : ''; }
+function sujeto(d) { return d.sx === 'H' ? 'el alumno' : d.sx === 'M' ? 'la alumna' : 'el (la) estudiante'; }
+function ajustarGenero(t, d) {
+  if (!d.sx) return t;
+  const H = d.sx === 'H';
+  return t.replace(/el \(la\) estudiante/g, H ? 'el alumno' : 'la alumna').replace(/al \(a la\) estudiante/g, H ? 'al alumno' : 'a la alumna')
+    .replace(/(señalad|lesionad|decaíd)o\(a\)/g, (m, r) => r + (H ? 'o' : 'a'));
+}
+function inicialesNom(s) { return s ? nombreCompleto(s).split(/\s+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + '.').join('') : ''; }
+function sinNombre(t, s) { const nom = s ? nombreCompleto(s) : ''; return nom && t ? t.split(nom).join(inicialesNom(s)) : (t || ''); }
+function redactarDescripcion(d) {
+  const s = alumno(d.s), nom = inicialesNom(s);
+  const hechos = (d.hechos || []).map(k => HECHOS.find(x => x[0] === k)).filter(Boolean).map(([, t]) => ajustarGenero(t, d));
+  const cuando = `Siendo las ${d.hora || '__:__'} horas del ${d.f ? fmtLargo(d.f).replace(/^(\S+)/, x => x.toLowerCase()) : '___'}`;
+  const donde = d.lugar ? `, en ${enLugar(d.lugar)}` : '';
+  const clase = d.g ? `, durante la clase de ${nombreMateria(d.m || 'TEC', d.g)} del grupo ${nombreGrupoH(d.g)}` : '';
+  let t = `${cuando}${donde}${clase}, se observó que ${sujeto(d)} ${nom}`;
+  t += hechos.length ? ` ${listaFrase(hechos)}.` : (d.nota ? ':' : (t.endsWith('.') ? '' : '.'));
+  if (d.nota) t += ` ${frase(d.nota)}`;
+  return t;
+}
+function redactarMedidas(d) {
+  const med = MEDIDAS.filter(([k]) => (d.medidas || []).includes(k)).map(([, t]) => t);
+  const acu = ACUERDOS.filter(([k]) => (d.acuerdos || []).includes(k)).map(([, t]) => t);
+  const seg = x => /^(dar seguimiento|que la familia)/.test(x), propios = acu.filter(x => !seg(x)), otros = acu.filter(seg);
+  const p = [];
+  if (med.length) p.push(`Medidas aplicadas: ${listaFrase(med)}.`);
+  if (propios.length) p.push(`Acuerdos: ${sujeto(d)} se compromete a ${listaFrase(propios)}.`);
+  if (otros.length) p.push(`${propios.length ? 'Además, se' : 'Acuerdos: se'} acuerda ${listaFrase(otros)}.`);
+  if (d.acuerdosLibre) p.push(frase(d.acuerdosLibre));
+  return ajustarGenero(p.join(' '), d);
+}
+function testigosTxt(d) { const l = TESTIGOS.filter(([k]) => (d.testigos || []).includes(k)).map(([, t]) => t); if (d.testigosLibre) l.push(d.testigosLibre.trim()); return l.join(', '); }
+function evidenciasTxt(d) { const l = EVIDENCIAS.filter(([k]) => (d.evid || []).includes(k)).map(([, t]) => t); if (d.evidLibre) l.push(d.evidLibre.trim()); return l.join(', '); }
+function incCompleta(d) { return !!((d.desc || '').trim() && (d.medTxt || '').trim()); }
+
+/* -- Recuadro rápido desde la lista -- */
+async function abrirIncidencia(sid, f, m) {
+  const s = alumno(sid); if (!s) return;
+  const prev = incDe(sid, f);
+  const esc = escDe(s.g);
+  const r = await dialogo({
+    titulo: '📝 Incidencia · ' + nombreCompleto(s), ok: 'Guardar incidencia',
+    html: `${prev.length ? `<div class="inc-prev"><b>Ya registradas hoy:</b>${prev.map(d => `<div class="fila"><span>Folio ${folioTxt(d.folio)} · ${h(d.hora || '')} · ${h(tiposTxt(d) || 'sin tipo')}</span><a class="btn small" href="#/inc/${encodeURIComponent(d.id)}">Abrir</a></div>`).join('')}</div>` : ''}
+      <div class="fila"><label class="campo" style="width:120px"><span>Hora</span><input type="time" name="hora" value="${f === hoy() ? horaAhora() : ''}"></label>
+      <label class="campo" style="flex:1;min-width:170px"><span>Lugar</span><input type="text" name="lugar" list="lugares" value="${h(lugarDefecto(m))}"></label></div>
+      <datalist id="lugares">${LUGARES.map(l => `<option value="${h(l)}">`).join('')}</datalist>
+      <p class="mini-tit">Tipo de incidencia</p>${chips('tipo', TIPOS_INC, [])}
+      <label class="campo"><span>Si es «Otra», ¿cuál?</span><input type="text" name="otra"></label>
+      <label class="campo"><span>¿Qué pasó? (nota rápida, con tus palabras)</span><textarea name="nota" rows="3" placeholder="Ej. empujó a un compañero al entrar al aula"></textarea></label>
+      <p class="tenue">En la tarde la completas y redactas en <b>Bitácora</b>.</p>`,
+  });
+  if (!r) return;
+  const tipos = leerChips(r, 'tipo'), nota = r.querySelector('[name=nota]').value.trim();
+  if (!tipos.length && !nota) { toast('No se guardó: marca un tipo o escribe una nota.'); return; }
+  const id = 'i' + Date.now().toString(36) + aleatorio(4);
+  const d = { id, esc, g: s.g, s: sid, m, f, hora: r.querySelector('[name=hora]').value, lugar: r.querySelector('[name=lugar]').value.trim(), tipos, otra: r.querySelector('[name=otra]').value.trim(), nota, folio: sigFolio(esc), creada: new Date().toISOString() };
+  await guardar([{ t: 'o', id, d }]);
+  toast(`Incidencia guardada · folio ${folioTxt(d.folio)}.`, { accion: 'Completar ahora', alPulsar: () => { location.hash = '#/inc/' + encodeURIComponent(id); } });
+  const li = document.getElementById('al-' + sid);
+  if (li) { const n = li.querySelector('.num').textContent.replace('.', ''); li.outerHTML = filaAlumno(s, n, S.fechaLista, S.mat || 'TEC'); }
+}
+
+/* -- Vista: lista de la bitácora -- */
+function vistaBitacora(v) {
+  const esc = escActual() || '202', e = escuela(esc);
+  $('#titulo').textContent = 'Bitácora · ' + e.corto;
+  const f = S.fechaBit || (S.fechaBit = hoy());
+  const todas = incidencias(esc), delDia = todas.filter(d => d.f === f);
+  const pendientes = todas.filter(d => !incCompleta(d));
+  const fila = d => { const s = alumno(d.s); return `<li class="inc ${incCompleta(d) ? 'ok' : 'pend'}"><a href="#/inc/${encodeURIComponent(d.id)}">
+      <span class="folio">${folioTxt(d.folio)}</span><span class="inc-t"><b>${h(s ? nombreCompleto(s) : '(alumno eliminado)')}</b><small>${h(nombreGrupoH(d.g))} · ${fmtF(d.f)} ${h(d.hora || '')} · ${h(tiposTxt(d) || 'sin tipo')}</small></span>
+      <span class="inc-est">${incCompleta(d) ? '✅ Lista' : '✍️ Por redactar'}</span></a></li>`; };
+  v.innerHTML = `<div class="card"><div class="cab-lista"><h2>Bitácora de incidencias</h2>
+    <div class="fecha-sel"><button class="btn" data-acc="ant" aria-label="Día anterior">◀</button><input type="date" id="b-fecha" value="${f}"><button class="btn" data-acc="sig" aria-label="Día siguiente">▶</button></div></div>
+    <p class="tenue">${h(fmtLargo(f))}${f === hoy() ? ' (hoy)' : ''} · ${h(e.corto)}</p>
+    <ul class="incs">${delDia.map(fila).join('') || '<li class="tenue">No hay incidencias registradas este día. Se anotan desde <b>Pasar lista</b> tocando el nombre del alumno o el botón 📝.</li>'}</ul>
+    <div class="fila"><button class="btn primary" data-acc="imp-dia"${delDia.length ? '' : ' disabled'}>🖨️ Imprimir hojas de este día</button></div></div>
+    ${pendientes.filter(d => d.f !== f).length ? `<div class="card"><h3>Pendientes de redactar de otros días</h3><ul class="incs">${pendientes.filter(d => d.f !== f).map(fila).join('')}</ul></div>` : ''}
+    <div class="card"><h3>Bitácora completa del ciclo</h3>
+      <p class="tenue">${todas.length} folio(s) registrados en ${h(e.corto)}. Incluye portada, índice de folios y una hoja por folio. En la ventana de impresión elige <b>«Guardar como PDF»</b>.</p>
+      <div class="fila"><button class="btn" data-acc="imp-todo"${todas.length ? '' : ' disabled'}>🖨️ Imprimir bitácora completa</button><button class="btn" data-acc="imp-portada">Portada e índice</button><button class="btn" data-acc="datos">⚙️ Datos de la portada</button></div>
+      <p class="tenue">🔒 Información confidencial de menores: se guarda solo en tus dispositivos, tu respaldo y tu Hoja de Google privada.</p></div>`;
+  $('#b-fecha').onchange = ev => { if (ev.target.value) { S.fechaBit = ev.target.value; render(); } };
+  v.onclick = async ev => {
+    const b = ev.target.closest('[data-acc]'); if (!b) return;
+    const acc = b.dataset.acc;
+    if (acc === 'ant' || acc === 'sig') { S.fechaBit = sumarDias(f, acc === 'sig' ? 1 : -1); render(); }
+    else if (acc === 'imp-dia') imprimirBitacora(esc, delDia, false);
+    else if (acc === 'imp-todo') imprimirBitacora(esc, todas, true);
+    else if (acc === 'imp-portada') imprimirBitacora(esc, [], true);
+    else if (acc === 'datos') editarDatosBit(esc);
+  };
+}
+async function editarDatosBit(esc) {
+  const d = datosBit(esc);
+  const campos = [['nombre', 'Escuela'], ['ubic', 'Ubicación'], ['cct', 'CCT'], ['turno', 'Turno'], ['zona', 'Zona escolar'], ['sector', 'Sector'], ['director', 'Director(a)'], ['grados', 'Grado (vacío = automático)'], ['grupos', 'Grupos (vacío = automático)']];
+  const r = await dialogo({ titulo: 'Datos de la portada · ' + escuela(esc).corto, ok: 'Guardar',
+    html: campos.map(([k, t]) => `<label class="campo"><span>${t}</span><input type="text" name="${k}" value="${h(d[k] || '')}"></label>`).join('') + `<label class="campo"><span>Docente / responsable (ambas escuelas)</span><input type="text" name="docente" value="${h(docenteBit())}"></label>` });
+  if (!r) return;
+  const c = config(), bit = { ...(c.bitacora || {}) };
+  const nuevo = {}; campos.forEach(([k]) => { nuevo[k] = r.querySelector(`[name=${k}]`).value.trim(); });
+  bit[esc] = nuevo; bit.docente = r.querySelector('[name=docente]').value.trim() || DOCENTE_BIT;
+  await guardar([{ t: 'c', id: 'general', d: { ...c, bitacora: bit } }]);
+  toast('Datos de la portada guardados.'); render();
+}
+
+/* -- Vista: completar y redactar una incidencia -- */
+function vistaIncidencia(v, id) {
+  const d0 = incidencia(id);
+  if (!d0) { v.innerHTML = '<div class="error">Esa incidencia no existe.</div><p><a class="btn" href="#/bitacora">Volver a la bitácora</a></p>'; return; }
+  const d = { ...d0 }, s = alumno(d.s);
+  if (d.esc) fijarEscuela(d.esc);
+  $('#titulo').textContent = 'Incidencia · folio ' + folioTxt(d.folio);
+  const relevantes = new Set(['gen', ...(d.tipos || [])]);
+  const hechosPrim = HECHOS.filter(x => relevantes.has(x[2])), hechosOtros = HECHOS.filter(x => !relevantes.has(x[2]));
+  v.innerHTML = `<p><a href="#/bitacora">◀ Bitácora</a></p>
+  <div class="card inc-ed">
+    <h2>${h(s ? nombreCompleto(s) : '(alumno eliminado)')} <small class="tenue">${h(nombreGrupoH(d.g))} · ${h(nombreMateria(d.m || 'TEC', d.g))}</small></h2>
+    <h3 class="sec">1. Encabezado del reporte</h3>
+    <div class="fila"><label class="campo" style="width:90px"><span>Folio</span><input type="number" min="1" id="i-folio" value="${h(d.folio || '')}"></label>
+      <label class="campo" style="width:160px"><span>Fecha</span><input type="date" id="i-f" value="${h(d.f)}"></label>
+      <label class="campo" style="width:120px"><span>Hora</span><input type="time" id="i-hora" value="${h(d.hora || '')}"></label>
+      <label class="campo" style="flex:1;min-width:170px"><span>Lugar</span><input type="text" id="i-lugar" list="lugares2" value="${h(d.lugar || '')}"></label></div>
+    <datalist id="lugares2">${LUGARES.map(l => `<option value="${h(l)}">`).join('')}</datalist>
+    <p class="mini-tit">Tipo de incidencia</p>${chips('tipo', TIPOS_INC, d.tipos)}
+    <label class="campo"><span>Si es «Otra», ¿cuál?</span><input type="text" id="i-otra" value="${h(d.otra || '')}"></label>
+    <p class="mini-tit">Para redactar se usará</p>
+    <div class="chips"><label class="chip"><input type="radio" name="sx" value=""${!d.sx ? ' checked' : ''}><span>«el (la) estudiante»</span></label><label class="chip"><input type="radio" name="sx" value="H"${d.sx === 'H' ? ' checked' : ''}><span>«el alumno»</span></label><label class="chip"><input type="radio" name="sx" value="M"${d.sx === 'M' ? ' checked' : ''}><span>«la alumna»</span></label></div>
+    <p class="tenue">El nombre del padre, madre o tutor queda en blanco para escribirlo a mano.</p>
+
+    <h3 class="sec">2. Descripción de los hechos</h3>
+    <label class="campo"><span>Tu nota de la mañana</span><textarea id="i-nota" rows="2">${h(d.nota || '')}</textarea></label>
+    <p class="mini-tit">Puntos clave: toca los que ocurrieron, en orden</p>${chips('hecho', hechosPrim, d.hechos, ' ord')}
+    ${hechosOtros.length ? `<details><summary>Más puntos (otros tipos)</summary>${chips('hecho', hechosOtros, d.hechos, ' ord')}</details>` : ''}
+    <p class="mini-tit">Testigos</p>${chips('testigo', TESTIGOS, d.testigos)}
+    <label class="campo"><span>Otros testigos (opcional)</span><input type="text" id="i-testl" value="${h(d.testigosLibre || '')}"></label>
+
+    <h3 class="sec">3. Acciones, compromisos y cierre</h3>
+    <p class="mini-tit">Medidas aplicadas</p>${chips('medida', MEDIDAS, d.medidas)}
+    <p class="mini-tit">Acuerdos</p>${chips('acuerdo', ACUERDOS, d.acuerdos)}
+    <label class="campo"><span>Otro acuerdo (opcional)</span><input type="text" id="i-acul" value="${h(d.acuerdosLibre || '')}"></label>
+    <p class="mini-tit">Evidencias</p>${chips('evid', EVIDENCIAS, d.evid)}
+    <label class="campo"><span>Otra evidencia (opcional)</span><input type="text" id="i-evl" value="${h(d.evidLibre || '')}"></label>
+
+    <div class="redactar"><button class="btn primary" id="i-redactar">✍️ Redactar con los puntos seleccionados</button></div>
+    <label class="campo"><span><b>Descripción objetiva y cronológica</b> (puedes corregirla)</span><textarea id="i-desc" rows="6">${h(d.desc || '')}</textarea></label>
+    <label class="campo"><span><b>Medidas aplicadas y acuerdos</b> (puedes corregirlo)</span><textarea id="i-med" rows="4">${h(d.medTxt || '')}</textarea></label>
+    <p class="tenue">¿Quieres un texto más pulido? Toca «Copiar para Claude» y pégalo en el chat; se copia sin el nombre del alumno.</p>
+  </div>
+  <div class="barra-guardar"><button class="btn primary" id="i-guardar">💾 Guardar</button><button class="btn" id="i-imp">🖨️ Guardar e imprimir</button><button class="btn" id="i-copiar">📋 Copiar para Claude</button><button class="btn danger" id="i-borrar">Eliminar</button></div>`;
+  // El orden de los puntos clave sigue el orden en que se tocan
+  const orden = (d.hechos || []).slice();
+  $$('input[name=hecho]', v).forEach(i => i.onchange = () => { const k = i.value; const p = orden.indexOf(k); if (i.checked && p < 0) orden.push(k); if (!i.checked && p >= 0) orden.splice(p, 1); pintarOrden(); });
+  const pintarOrden = () => $$('input[name=hecho]', v).forEach(i => { const p = orden.indexOf(i.value); i.parentElement.dataset.n = p >= 0 ? p + 1 : ''; });
+  pintarOrden();
+  const leer = () => {
+    const x = { ...incidencia(id) || d };
+    x.folio = Number($('#i-folio').value) || x.folio; x.f = $('#i-f').value || x.f; x.hora = $('#i-hora').value; x.lugar = $('#i-lugar').value.trim();
+    x.tipos = leerChips(v, 'tipo'); x.otra = $('#i-otra').value.trim(); x.sx = (v.querySelector('input[name=sx]:checked') || {}).value || '';
+    x.nota = $('#i-nota').value.trim(); x.hechos = orden.filter(k => leerChips(v, 'hecho').includes(k));
+    x.testigos = leerChips(v, 'testigo'); x.testigosLibre = $('#i-testl').value.trim();
+    x.medidas = leerChips(v, 'medida'); x.acuerdos = leerChips(v, 'acuerdo'); x.acuerdosLibre = $('#i-acul').value.trim();
+    x.evid = leerChips(v, 'evid'); x.evidLibre = $('#i-evl').value.trim();
+    x.desc = $('#i-desc').value.trim(); x.medTxt = $('#i-med').value.trim();
+    return x;
+  };
+  const guardarInc = async () => {
+    const x = leer();
+    const dup = incidencias(x.esc).find(o => o.id !== x.id && Number(o.folio) === Number(x.folio));
+    if (dup && !await confirmar('Folio repetido', `El folio ${folioTxt(x.folio)} ya lo tiene otra incidencia. ¿Guardar de todos modos?`, 'Guardar', false)) return null;
+    await guardar([{ t: 'o', id, d: x }]); return x;
+  };
+  $('#i-redactar').onclick = async () => {
+    const x = leer();
+    const cambio = (x.desc && x.desc !== (d0.desc || '')) || (x.medTxt && x.medTxt !== (d0.medTxt || ''));
+    if ((x.desc || x.medTxt) && cambio && !await confirmar('Volver a redactar', 'Se reemplazará el texto que ya escribiste o corregiste. ¿Continuar?', 'Sí, redactar', false)) return;
+    $('#i-desc').value = redactarDescripcion(x); $('#i-med').value = redactarMedidas(x);
+    toast('Texto redactado. Revísalo y corrige lo que necesites.');
+  };
+  $('#i-guardar').onclick = async () => { const x = await guardarInc(); if (x) { toast('Incidencia guardada.'); location.hash = '#/bitacora'; } };
+  $('#i-imp').onclick = async () => { const x = await guardarInc(); if (x) imprimirBitacora(x.esc, [x], false); };
+  $('#i-copiar').onclick = async () => {
+    const x = leer(), nom = s ? nombreCompleto(s) : '';
+    const quitar = t => nom ? t.split(nom).join('[ALUMNO]') : t;
+    const txt = `Ayúdame a redactar de forma objetiva, cronológica y sin juicios la descripción de una incidencia escolar para mi bitácora (secundaria). Usa [ALUMNO] en lugar del nombre.\n\nFecha y hora: ${fmtF(x.f)} ${x.hora || ''}\nLugar: ${x.lugar || ''}\nTipo: ${tiposTxt(x)}\nGrupo: ${nombreGrupoH(x.g)}\nNota del docente: ${quitar(x.nota || '')}\nPuntos: ${HECHOS.filter(([k]) => (x.hechos || []).includes(k)).map(([, t]) => t).join('; ')}\nTestigos: ${testigosTxt(x)}\nMedidas: ${MEDIDAS.filter(([k]) => (x.medidas || []).includes(k)).map(([, t]) => t).join('; ')}\nAcuerdos: ${ACUERDOS.filter(([k]) => (x.acuerdos || []).includes(k)).map(([, t]) => t).join('; ')} ${x.acuerdosLibre || ''}\n\nBorrador actual:\n${quitar(x.desc || redactarDescripcion(x))}\n${quitar(x.medTxt || redactarMedidas(x))}`;
+    try { await navigator.clipboard.writeText(txt); toast('Copiado. Pégalo en el chat con Claude.'); }
+    catch { dialogo({ titulo: 'Copia este texto', ok: 'Cerrar', cancelar: null, html: `<textarea rows="12" style="width:100%">${h(txt)}</textarea>` }); }
+  };
+  $('#i-borrar').onclick = async () => {
+    if (!await confirmar('Eliminar incidencia', `¿Eliminar el folio ${folioTxt(d.folio)}? El número de folio no se reutiliza automáticamente.`, 'Eliminar')) return;
+    await guardar([{ t: 'o', id, d: incidencia(id) || d, del: true }]); toast('Incidencia eliminada.'); location.hash = '#/bitacora';
+  };
+}
+
+/* -- Impresión con el formato de la bitácora -- */
+function gradosGrupos(esc) {
+  const db = datosBit(esc), gs = gruposEsc(esc).map(g => grupoDesde(String(g.id).split('-').pop()) || {});
+  const gr = [...new Set(gs.map(x => x.grado).filter(Boolean))].sort(), le = [...new Set(gs.map(x => x.letra).filter(Boolean))].sort();
+  const yl = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : (l[0] || '');
+  return [db.grados || yl(gr.map(x => x + '°')), db.grupos || yl(le)];
+}
+function htmlPortadaBit(esc, lista) {
+  const db = datosBit(esc), [gr, gp] = gradosGrupos(esc), [ini, fin] = cicloEsc();
+  const fols = lista.map(d => Number(d.folio) || 0).filter(Boolean);
+  const ciclo = `${ini.slice(0, 4)} - ${fin.slice(0, 4)}`;
+  const u = t => `<span class="u">${h(t || '')}</span>`;
+  const filasIdx = lista.slice();
+  while (filasIdx.length < 20) filasIdx.push(null);
+  return `<section class="bit-pag bit-portada"><div class="marco">
+      <img class="logo" src="${LOGO_DGEST}" alt="">
+      <h1>BITÁCORA DE<br>INCIDENCIAS ESCOLARES</h1>
+      <div class="datos">
+        <p><b>Escuela:</b> ${u(db.nombre)}</p>
+        <p><b>Ubicación:</b> ${u(db.ubic)}</p>
+        <p><b>CCT:</b> ${u(db.cct)} &nbsp; <b>Turno:</b> ${u(db.turno)}</p>
+        <p><b>Zona Escolar:</b> ${u(db.zona)} &nbsp; <b>Sector:</b> ${u(db.sector)} &nbsp; <b>Ciclo Escolar:</b> ${u(ciclo)}</p>
+        <p><b>Grado:</b> ${u(gr)} &nbsp; <b>Grupos:</b> ${u(gp)}</p>
+        <p><b>Nombre del Docente / Responsable:</b> ${u(docenteBit())}</p>
+        <p><b>Fecha de apertura:</b> ${u(lista.length ? fmtF(lista.map(d => d.f).sort()[0]) : '')} &nbsp; <b>Fecha de cierre:</b> <span class="u largo"></span></p>
+        <p><b>Folios:</b> del No. ${u(folioTxt(fols.length ? Math.min(...fols) : 1))} al No. ${u(folioTxt(Math.max(20, ...fols)))}</p>
+      </div>
+      <p class="conf">Documento de uso interno y confidencial. Los datos personales aquí asentados se resguardan conforme a la normatividad vigente en materia de protección de datos personales.</p>
+    </div></section>
+    <section class="bit-pag">${cabBit(esc)}
+      <h2 class="bit-tit">ÍNDICE / CONTROL DE FOLIOS</h2>
+      <p class="bit-ayuda">Registre cada reporte al momento de abrirlo para localizarlo rápidamente.</p>
+      <table class="bit-idx"><thead><tr><th>Folio</th><th>Fecha</th><th>Nombre del Alumno</th><th>Tipo de Incidencia</th><th>Pág.</th></tr></thead>
+      <tbody>${filasIdx.map((d, i) => { const s = d && alumno(d.s); return d ? `<tr><td><b>${folioTxt(d.folio)}</b></td><td>${fmtF(d.f)}</td><td>${h(s ? nombreCompleto(s) : '')}</td><td>${h(tiposTxt(d))}</td><td>${i + 3}</td></tr>` : `<tr><td><b>${folioTxt(i + 1)}</b></td><td>___/___/___</td><td></td><td></td><td>${i + 3}</td></tr>`; }).join('')}</tbody></table>
+    </section>`;
+}
+function cabBit(esc) { const db = datosBit(esc); return `<div class="bit-cab"><span>${h(db.nombre)}</span><span>Bitácora de Incidencias Escolares · CCT ${h(db.cct)}</span></div>`; }
+function htmlHojaBit(d) {
+  const s = alumno(d.s), esc = d.esc || escDe(d.g), db = datosBit(esc);
+  const caja = (t, n) => `<div class="caja" style="min-height:${n * 7.2}mm">${h(t || '')}</div>`;
+  const ev = evidenciasTxt(d);
+  return `<section class="bit-pag">${cabBit(esc)}
+    <h2 class="bit-tit">REGISTRO DE INCIDENCIA</h2>
+    <div class="bit-sec">1. ENCABEZADO DEL REPORTE</div>
+    <p><b>Folio No.</b> <span class="u">${folioTxt(d.folio)}</span> &nbsp; <b>Fecha del Suceso:</b> <span class="u">${fmtF(d.f)}</span> &nbsp; <b>Hora:</b> <span class="u">${h(d.hora || '')}</span></p>
+    <p><b>Lugar del Hecho:</b> <span class="u">${h(d.lugar || '')}</span></p>
+    <p><b>Tipo de Incidencia:</b> <i>(marque con una X)</i></p>
+    <table class="bit-tipos"><tr>${TIPOS_INC.map(([k, t], i) => `${i === 4 ? '</tr><tr>' : ''}<td>${(d.tipos || []).includes(k) ? '☒' : '☐'} ${h(t)}${k === 'otr' ? ': ' + h(d.otra || '') : ''}</td>`).join('')}</tr></table>
+    <p><b>Nombre del Alumno:</b> <span class="u">${h(s ? nombreCompleto(s) : '')}</span> &nbsp; <b>Grado y Grupo:</b> <span class="u">${h(nombreGrupoH(d.g))}</span></p>
+    <p><b>Nombre del Padre/Madre o Tutor:</b> <span class="u largo"></span></p>
+    <div class="bit-sec">2. DESCRIPCIÓN NARRATIVA DE LOS HECHOS</div>
+    <p><b>Descripción Objetiva y Cronológica del Suceso:</b> <i>(hechos observables, en orden; sin juicios)</i></p>
+    ${caja(sinNombre(d.desc, s) || redactarDescripcion(d), 7)}
+    <p><b>Testigos presenciales (si aplica):</b> <span class="u">${h(testigosTxt(d))}</span></p>
+    <div class="bit-sec">3. ACCIONES, COMPROMISOS Y CIERRE</div>
+    <p><b>Medidas Aplicadas y Acuerdos Establecidos:</b></p>
+    ${caja(d.medTxt || redactarMedidas(d), 4)}
+    <p><b>Documentos o evidencias adjuntas:</b> [${ev ? 'X' : ' '}] Sí [${ev ? ' ' : 'X'}] No &nbsp; <b>¿Cuáles?:</b> <span class="u">${h(ev)}</span></p>
+    <div class="bit-sec">4. FIRMAS DE CONFORMIDAD</div>
+    <table class="bit-firmas"><tr><td><b>Firma del Docente</b><div class="linea"></div>${h(docenteBit())}</td><td><b>Firma del Director(a)</b><div class="linea"></div>${h(db.director || '')}</td></tr>
+    <tr><td><b>Firma del Alumno</b><div class="linea"></div>Nombre y firma</td><td><b>Firma del Padre o Tutor</b><div class="linea"></div>Nombre y firma</td></tr></table>
+  </section>`;
+}
+function imprimirBitacora(esc, lista, completa) {
+  let st = $('#estilo-pagina');
+  if (!st) { st = document.createElement('style'); st.id = 'estilo-pagina'; document.head.appendChild(st); }
+  st.textContent = '@page{size:letter portrait;margin:15mm 18mm}';
+  $('#impresion').innerHTML = `<div class="bit">${completa ? htmlPortadaBit(esc, lista) : ''}${lista.map(htmlHojaBit).join('')}</div>`;
+  setTimeout(() => window.print(), 80);
+}
+
 /* ---------------- Conflictos ---------------- */
 function describir(k, val) {
   if (!val) return '—';
@@ -1479,6 +1839,7 @@ function describir(k, val) {
   if (k.startsWith('g:')) return `${d.nombre} · días: ${(d.dias || []).map(x => DIAS[x].slice(0, 3)).join(', ') || 'ninguno'}`;
   if (k.startsWith('w:')) return TRAB_TXT[d.e || ''];
   if (k.startsWith('a:')) return `${d.nombre} · entrega ${fmtF(d.entrega)}`;
+  if (k.startsWith('o:')) return `Folio ${folioTxt(d.folio)} · ${tiposTxt(d) || 'sin tipo'}${incCompleta(d) ? ' · redactada' : ''}`;
   if (k.startsWith('p:')) return val.del || !(val.d && val.d.img) ? 'Sin foto' : 'Con foto';
   if (/^c:horario/.test(k)) return `${Object.keys(d.clases || {}).length} clases por semana`;
   return 'Configuración general';
@@ -1487,6 +1848,7 @@ function tituloConflicto(c) {
   const d = (c.local && c.local.d) || (c.remote && c.remote.d) || {};
   if (c.k.startsWith('r:')) { const s = alumno(d.s); const g = grupo(d.g); return `${g ? nombreGrupoL(d.g) + ' · ' : ''}${nombreMateria(matDe(d), d.g)} · ${s ? nombreCompleto(s) : d.s} · ${fmtLargo(d.f)}`; }
   if (/^c:horario/.test(c.k)) return 'Horario de clases';
+  if (c.k.startsWith('o:')) { const s = alumno(d.s); return `Incidencia folio ${folioTxt(d.folio)} · ${s ? nombreCompleto(s) : ''} · ${fmtF(d.f)}`; }
   if (c.k.startsWith('p:')) { const s = alumno(c.k.slice(2)); return 'Foto de ' + (s ? nombreCompleto(s) : 'alumno'); }
   if (c.k.startsWith('s:')) return 'Datos del alumno ' + nombreCompleto(d);
   if (c.k.startsWith('g:')) return 'Datos del grupo ' + (d.nombre || '');
