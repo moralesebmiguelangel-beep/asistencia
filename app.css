@@ -386,3 +386,39 @@ ul.riesgo small{color:var(--rojo)}
 .escuelas.mini .esc-btn,.escuelas.mini .esc-btn .esc-num,.escuelas.mini .esc-btn strong,.escuelas.mini .esc-btn span{color:#fff !important}
 .copiar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#e8f0fb;border:1px solid var(--azul);border-radius:12px;padding:.55rem .7rem;margin:.2rem 0 .6rem}
 .copiar small{display:block;color:var(--tenue);font-size:.8rem}
+
+/* ---- v2.9 Mike ---- */
+#mike{position:fixed;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));width:74px;z-index:40;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#mike svg{display:block;width:74px;height:70px;overflow:visible}
+#mike *{transform-box:view-box}
+#mike-globo{position:absolute;bottom:100%;right:0;background:#fff;border:1px solid #b4b2a9;border-radius:12px;padding:.15rem .5rem;font-size:.78rem;font-weight:700;white-space:nowrap;color:#2c2c2a;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+#mike .mk-cola{transform-origin:108px 104px;animation:mkcola 1s ease-in-out infinite}
+@keyframes mkcola{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(18deg)}}
+#mike .mk-ojc,#mike .mk-ojm,#mike .mk-boca,#mike .mk-zzz,#mike .mk-pata2{opacity:0}
+#mike.mk-feliz .mk-cola,#mike.mk-ladrando .mk-cola{animation-duration:.22s}
+#mike.mk-feliz .mk-todo,#mike.mk-ladrando .mk-todo{animation:mkbrinca .45s ease-in-out infinite}
+@keyframes mkbrinca{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+#mike.mk-ladrando .mk-boca{animation:mkguau .35s steps(1) infinite}
+@keyframes mkguau{0%{opacity:1}50%{opacity:0}}
+#mike.mk-durmiendo .mk-ojo{opacity:0}#mike.mk-durmiendo .mk-ojc{opacity:1}
+#mike.mk-durmiendo .mk-cabeza{transform:translateY(8px) rotate(-10deg);transform-origin:80px 82px;transition:transform .6s}
+#mike.mk-durmiendo .mk-cuerpo{animation:mkresp 2.4s ease-in-out infinite;transform-origin:80px 122px}
+@keyframes mkresp{50%{transform:scale(1.04,1.06)}}
+#mike.mk-durmiendo .mk-cola{animation:none;transform:rotate(30deg)}
+#mike.mk-durmiendo .mk-zzz{opacity:1}
+#mike.mk-durmiendo .mk-z1{animation:mkz 2.4s linear infinite}#mike.mk-durmiendo .mk-z2{animation:mkz 2.4s linear .8s infinite}#mike.mk-durmiendo .mk-z3{animation:mkz 2.4s linear 1.6s infinite}
+@keyframes mkz{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(16px,-30px)}}
+#mike.mk-rascando .mk-pata{opacity:0}#mike.mk-rascando .mk-pata2{opacity:1;animation:mkrasca .14s linear infinite;transform-origin:104px 112px}
+@keyframes mkrasca{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
+#mike.mk-rascando .mk-cabeza{transform:rotate(14deg);transform-origin:80px 82px;transition:transform .3s}
+#mike.mk-rascando .mk-ojo{opacity:0}#mike.mk-rascando .mk-ojc{opacity:1}
+#mike.mk-aburrido .mk-ojm{opacity:1}#mike.mk-aburrido .mk-ojo{opacity:0}
+#mike.mk-aburrido .mk-cola{animation-duration:2.6s}
+#mike.mk-aburrido .mk-boca{animation:mkbost 3.5s ease-in-out infinite;transform-origin:80px 76px}
+@keyframes mkbost{0%,40%,100%{opacity:0;transform:scaleY(.2)}55%,75%{opacity:1;transform:scaleY(1)}}
+#mike.mk-caminando .mk-todo{animation:mkpaso .4s ease-in-out infinite}
+@keyframes mkpaso{0%,100%{transform:translateX(0)}25%{transform:translate(-4px,-3px)}75%{transform:translate(4px,-3px)}}
+#mike.mk-caminando .mk-pata{animation:mkcamina .4s linear infinite;transform-origin:104px 112px}
+@keyframes mkcamina{50%{transform:translateX(-6px)}}
+.interruptor{display:flex;align-items:center;gap:.5rem;margin:.4rem 0;font-size:1rem}
+.interruptor input{width:22px;height:22px}

@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.9.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -319,6 +319,106 @@ function render() {
   pintarEstado();
 }
 /* ---------------- Vista: Grupos ---------------- */
+/* ---------------- Sonidos (marimba) ---------------- */
+let AUDIO = null;
+function audioCtx(crear) {
+  if (!AUDIO && crear) { try { AUDIO = new (window.AudioContext || window.webkitAudioContext)(); } catch { AUDIO = null; } }
+  if (AUDIO && AUDIO.state === 'suspended' && crear) { try { AUDIO.resume(); } catch { } }
+  return AUDIO && AUDIO.state === 'running' ? AUDIO : null;
+}
+function notaS(f, d, v, tipo = 'sine', cuando = 0) {
+  const ctx = audioCtx(false); if (!ctx) return;
+  try {
+    const t = ctx.currentTime + cuando, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = tipo; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch { }
+}
+const PENTA = [523, 587, 659, 784, 880, 1047];
+function marimba(f, cuando = 0, v = 0.12) { notaS(f, 0.35, v, 'sine', cuando); notaS(f * 4, 0.08, v * 0.35, 'sine', cuando); }
+function marimbaFinal() { [523, 659, 784, 1047, 1319].forEach((f, i) => marimba(f, i * 0.09, 0.13)); }
+function ladridoS() {
+  const ctx = audioCtx(true); if (!ctx || S.meta.mikeMudo) return;
+  [0, 0.22].forEach(d => { try { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + d; o.type = 'sawtooth'; o.frequency.setValueAtTime(1000, t); o.frequency.exponentialRampToValueAtTime(480, t + 0.12); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.15); } catch { } });
+}
+
+/* ---------------- Mike, la mascota ---------------- */
+const MIKE_SVG = `<svg viewBox="0 0 160 152" role="img" aria-label="Mike, tu chihuahua"><g class="mk-todo">
+<path class="mk-cola" d="M107 106 Q126 100 128 80 Q129 72 125 72 Q123 88 104 98 Z" fill="#e3bb84"/>
+<g class="mk-cuerpo"><ellipse cx="80" cy="114" rx="28" ry="23" fill="#ecc993"/><ellipse cx="78" cy="118" rx="14" ry="17" fill="#f8ecd6"/>
+<rect x="68" y="124" width="7" height="22" rx="3.5" fill="#f3dcb4"/><rect x="85" y="124" width="7" height="22" rx="3.5" fill="#f3dcb4"/>
+<ellipse cx="71" cy="146" rx="6" ry="3" fill="#faf1e1"/><ellipse cx="89" cy="146" rx="6" ry="3" fill="#faf1e1"/>
+<ellipse class="mk-pata" cx="103" cy="134" rx="9" ry="9" fill="#e3bb84"/></g>
+<g class="mk-cabeza">
+<path d="M60 52 L42 8 Q56 12 73 38 Z" fill="#ecc993"/><path d="M60 47 L47 16 Q57 20 69 40 Z" fill="#f2b9b0"/>
+<path d="M100 52 L118 8 Q104 12 87 38 Z" fill="#ecc993"/><path d="M100 47 L113 16 Q103 20 91 40 Z" fill="#f2b9b0"/>
+<circle cx="80" cy="61" r="26" fill="#f0d5a6"/><ellipse cx="80" cy="64" rx="18" ry="19" fill="#f8ecd6"/><ellipse cx="80" cy="74" rx="12" ry="9" fill="#fbf4e6"/>
+<g class="mk-ojo"><circle cx="69" cy="58" r="6.5" fill="#2b1d14"/><circle cx="91" cy="58" r="6.5" fill="#2b1d14"/><circle cx="71" cy="56" r="2.2" fill="#fff"/><circle cx="93" cy="56" r="2.2" fill="#fff"/></g>
+<g class="mk-ojc"><path d="M62 59 Q69 63 76 59" stroke="#2b1d14" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M84 59 Q91 63 98 59" stroke="#2b1d14" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>
+<g class="mk-ojm"><circle cx="69" cy="59" r="6" fill="#2b1d14"/><circle cx="91" cy="59" r="6" fill="#2b1d14"/><rect x="62" y="51" width="14" height="8" fill="#f8ecd6"/><rect x="84" y="51" width="14" height="8" fill="#f8ecd6"/></g>
+<ellipse cx="80" cy="69" rx="5" ry="3.6" fill="#d9958d"/><ellipse cx="79" cy="68" rx="1.6" ry="1" fill="#f6c9c2"/>
+<path d="M74 75 Q77 78 80 75 Q83 78 86 75" stroke="#8a5a50" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<ellipse class="mk-boca" cx="80" cy="79" rx="5" ry="5" fill="#c4545b"/>
+<circle cx="65" cy="70" r="3.5" fill="#f2b9b0" opacity=".55"/><circle cx="95" cy="70" r="3.5" fill="#f2b9b0" opacity=".55"/>
+<path d="M60 86 Q80 96 100 86 L99 91 Q80 101 61 91 Z" fill="#185FA5"/><circle cx="80" cy="98" r="6" fill="#EF9F27"/>
+<text x="80" y="100" text-anchor="middle" font-size="5" font-weight="700" fill="#633806" font-family="Arial,sans-serif">MIKE</text>
+<path class="mk-pata2" d="M118 72 Q126 98 108 114 L100 106 Q112 94 108 74 Z" fill="#e3bb84"/></g>
+<g class="mk-zzz" font-family="Arial,sans-serif" font-weight="700" fill="#378ADD"><text class="mk-z1" x="108" y="40" font-size="16">z</text><text class="mk-z2" x="112" y="34" font-size="13">z</text><text class="mk-z3" x="116" y="28" font-size="11">z</text></g>
+</g></svg>`;
+const MK = { estado: '', hasta: 0, ultimaAct: Date.now(), t: null };
+function mikeVisible() { return !S.meta.mikeOculto && !(navigator.webdriver && !window.__mikePrueba); }
+function mikeEstado(e, ms = 0, globo = '') {
+  const el = $('#mike'); if (!el) return;
+  MK.estado = e; MK.hasta = ms ? Date.now() + ms : 0;
+  el.className = 'mk-' + e;
+  const g = $('#mike-globo');
+  if (g) { g.textContent = globo; g.hidden = !globo; }
+}
+function mikeElegir() {
+  if (!$('#mike') || Date.now() < MK.hasta) return;
+  const ahora = new Date(), hh = ahora.getHours(), dw = ahora.getDay();
+  const quieto = Date.now() - MK.ultimaAct;
+  if (hh >= 21 || hh < 6 || dw === 0 || dw === 6 || quieto > 45000) { if (MK.estado !== 'durmiendo') mikeEstado('durmiendo'); return; }
+  const opciones = ['sentado', 'sentado', 'rascando', 'aburrido', 'caminando', 'feliz'];
+  const e = opciones[Math.floor(Math.random() * opciones.length)];
+  mikeEstado(e, e === 'sentado' ? 0 : 3500);
+}
+function mikeFestejo(txt = '¡Bien hecho!') { if (!$('#mike')) return; mikeEstado('feliz', 3000, txt); if (!S.meta.mikeMudo) marimbaFinal(); }
+function montarMike() {
+  let el = $('#mike');
+  if (!mikeVisible()) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div'); el.id = 'mike';
+  el.innerHTML = `<div id="mike-globo" hidden></div>${MIKE_SVG}`;
+  document.body.appendChild(el);
+  const pos = S.meta.mikePos;
+  const colocar = (x, y) => { const w = el.offsetWidth || 74, hgt = el.offsetHeight || 70; x = Math.max(0, Math.min(innerWidth - w, x)); y = Math.max(60, Math.min(innerHeight - hgt - 64, y)); el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; };
+  if (pos) requestAnimationFrame(() => colocar(pos.x * innerWidth, pos.y * innerHeight));
+  let ini = null, movido = false;
+  el.addEventListener('pointerdown', ev => { ini = { x: ev.clientX, y: ev.clientY, l: el.getBoundingClientRect().left, t: el.getBoundingClientRect().top }; movido = false; el.setPointerCapture(ev.pointerId); });
+  el.addEventListener('pointermove', ev => { if (!ini) return; const dx = ev.clientX - ini.x, dy = ev.clientY - ini.y; if (!movido && Math.hypot(dx, dy) < 8) return; movido = true; colocar(ini.l + dx, ini.t + dy); });
+  el.addEventListener('pointerup', () => {
+    if (!ini) return; ini = null;
+    if (movido) { const r = el.getBoundingClientRect(); setMeta('mikePos', { x: r.left / innerWidth, y: r.top / innerHeight }); return; }
+    MK.ultimaAct = Date.now(); mikeEstado('ladrando', 1400, '¡Guau!'); ladridoS();
+  });
+  mikeEstado('sentado');
+  clearInterval(MK.t); MK.t = setInterval(mikeElegir, 4000);
+}
+['pointerdown', 'keydown', 'scroll'].forEach(t => addEventListener(t, () => {
+  const dormido = MK.estado === 'durmiendo';
+  MK.ultimaAct = Date.now();
+  if (dormido && $('#mike')) { const hh = new Date().getHours(), dw = new Date().getDay(); if (!(hh >= 21 || hh < 6 || dw === 0 || dw === 6)) mikeEstado('feliz', 1500); }
+}, { passive: true, capture: true }));
+addEventListener('resize', () => { const el = $('#mike'), pos = S.meta.mikePos; if (el && pos) { el.style.left = Math.min(innerWidth - el.offsetWidth, pos.x * innerWidth) + 'px'; el.style.top = Math.min(innerHeight - el.offsetHeight - 64, pos.y * innerHeight) + 'px'; } });
+// Festeja cuando un contador de «Sin registrar» llega a cero
+function mikeRevisarPendientes(clave, pend, total) {
+  const ant = (S.mikePend || {})[clave];
+  S.mikePend = { ...(S.mikePend || {}), [clave]: pend };
+  if (ant > 0 && pend === 0 && total > 0) mikeFestejo('¡Lista completa!');
+}
+
 /* ---------------- Inicio moderno (v2.7) ---------------- */
 function partesDocente() {
   const w = docenteBit().trim().split(/\s+/);
@@ -504,25 +604,23 @@ function mostrarBienvenida() {
     <button type="button" class="sp-go" id="sp-go">▶ Toca para comenzar</button><button type="button" class="sp-saltar" id="sp-saltar">Saltar</button>`;
   document.body.appendChild(sp);
   requestAnimationFrame(() => sp.classList.add('on'));
-  let ctx = null, corriendo = false, cerrado = false;
-  const tono = (f, d, vol, tipo) => { if (!ctx) return; try { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + d); o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + d); } catch { } };
+  let corriendo = false, cerrado = false, nLetra = 0;
   const esp = ms => new Promise(r => setTimeout(r, ms));
   const cerrar = () => { if (cerrado) return; cerrado = true; sp.classList.add('fuera'); setTimeout(() => sp.remove(), 400); };
-  const escribe = async (el, t, vel) => { for (const ch of t) { if (cerrado) return; el.textContent += ch; if (ch !== ' ') tono(1500 + Math.random() * 500, 0.025, 0.05, 'square'); await esp(vel); } };
+  const escribe = async (el, t, vel) => { for (const ch of t) { if (cerrado) return; el.textContent += ch; if (ch !== ' ') marimba(PENTA[nLetra++ % PENTA.length], 0, 0.07); await esp(vel); } };
   const correr = async () => {
     if (corriendo) { cerrar(); return; }
     corriendo = true; $('#sp-go', sp).remove();
-    sp.querySelector('.sp-logo').classList.add('on'); tono(392, 0.3, 0.08);
+    sp.querySelector('.sp-logo').classList.add('on'); marimba(392, 0, 0.1);
     await esp(120);
     await escribe($('#sp1', sp), 'Bienvenido', 28);
     await escribe($('#sp2', sp), pd.formal, 30);
-    [659, 784, 1047].forEach((fr, i) => setTimeout(() => tono(fr, 0.45, 0.12), i * 80));
+    marimbaFinal();
     $('#sp3', sp).classList.add('on');
     await esp(600); cerrar();
   };
   $('#sp-saltar', sp).onclick = ev => { ev.stopPropagation(); cerrar(); };
-  sp.onclick = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume && ctx.resume(); } catch { } } correr(); };
-  setTimeout(() => { if (!corriendo && !cerrado) correr(); }, 1600);   // si no toca, corre sin sonido
+  sp.onclick = () => { audioCtx(true); correr(); };   // espera a que el docente toque
 }
 
 function vistaGrupos(v) {
@@ -693,6 +791,7 @@ function pintarContadores(gid) {
   let a = 0, fa = 0; lista.forEach(s => { const e = estado(s.id, f, m); if (e === 'A') a++; else if (e === 'F') fa++; });
   const c = $('#contadores'); if (!c) return;
   pintarCopiar(gid);
+  mikeRevisarPendientes('L|' + gid + '|' + f + '|' + m, lista.length - a - fa, lista.length);
   c.innerHTML = contadoresHtml([['a', 'A', a, 'Asistencias'], ['f', 'F', fa, 'Faltas'], ['p', 'pL', lista.length - a - fa, 'Sin registrar']]);
   aplicarFiltro();
 }
@@ -1344,7 +1443,7 @@ function pintarTrabDia(gid, m, f) {
   ul.innerHTML = lista.map((s, i) => q && !claveNombre(nombreCompleto(s)).includes(q) ? '' : filaTrab(s, i + 1, a)).join('')
     || `<li class="tenue">${lista.length ? 'Ningún alumno coincide con la búsqueda.' : 'No hay alumnos activos.'}</li>`;
   const c = contarTrab(a, lista), el = $('#contadores');
-  if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); }
+  if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); mikeRevisarPendientes('T|' + gid + '|' + f + '|' + m, c.p, lista.length); }
 }
 async function marcarTrabDia(gid, m, f, sids, e, forzar = false) {
   const existe = actividad(idDiaria(gid, m, f)), a = actDiariaPseudo(gid, m, f);
@@ -1359,7 +1458,7 @@ async function marcarTrabDia(gid, m, f, sids, e, forzar = false) {
     const s = alumno(sids[0]), li = document.getElementById('al-' + sids[0]);
     if (s && li) { const n = li.querySelector('.num').textContent.replace('.', ''); li.outerHTML = filaTrab(s, n, actDiariaPseudo(gid, m, f)); }
     const lista = alumnosDeLista(gid, f), c = contarTrab(actDiariaPseudo(gid, m, f), lista), el = $('#contadores');
-    if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); }
+    if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); mikeRevisarPendientes('T|' + gid + '|' + f + '|' + m, c.p, lista.length); }
   } else pintarTrabDia(gid, m, f);
 }
 function vistaTrabajo(v, gid, aid) {
@@ -2304,6 +2403,16 @@ function exportarRegistrosCSV() {
 }
 /* ---------------- Vista: Configuración ---------------- */
 function vistaConfig(v) {
+  vistaConfigBase(v);
+  v.insertAdjacentHTML('afterbegin', `<div class="card" id="cfg-mike"><h2>🐶 Mike</h2>
+    <label class="interruptor"><input type="checkbox" id="mk-ver"${S.meta.mikeOculto ? '' : ' checked'}> Mostrar a Mike en la app</label>
+    <label class="interruptor"><input type="checkbox" id="mk-son"${S.meta.mikeMudo ? '' : ' checked'}> Sonidos (ladrido y festejo)</label>
+    <p class="tenue">Puedes arrastrarlo a otra parte de la pantalla. <button type="button" class="btn small" id="mk-pos">Regresarlo a su lugar</button></p></div>`);
+  $('#mk-ver').onchange = async e => { await setMeta('mikeOculto', !e.target.checked); montarMike(); };
+  $('#mk-son').onchange = async e => { await setMeta('mikeMudo', !e.target.checked); };
+  $('#mk-pos').onclick = async () => { await setMeta('mikePos', null); const el = $('#mike'); if (el) el.remove(); montarMike(); toast('Mike regresó a su lugar.'); };
+}
+function vistaConfigBase(v) {
   $('#titulo').textContent = 'Configuración y respaldo';
   const c = config();
   const gs = gruposEsc();
@@ -2419,6 +2528,8 @@ async function iniciar() {
   setInterval(() => { if (S.vistaActual === 'horario' && document.visibilityState === 'visible' && !$('#dlg').open) { const x = $('#h-ahora'); if (x) x.innerHTML = tarjetaAhora(null, new Date()); } }, 30000);
   alCambiarRuta();
   mostrarBienvenida();
+  montarMike();
+  addEventListener('pointerdown', () => audioCtx(true), { capture: true, passive: true });
   sincronizar(false);
   registrarSW();
 }
