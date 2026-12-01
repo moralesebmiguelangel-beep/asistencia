@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -495,8 +495,7 @@ setInterval(() => { if (S.vistaActual === '' || S.vistaActual === 'inicio') { if
 
 /* -- Bienvenida: una vez al día, con letras y sonido -- */
 function mostrarBienvenida() {
-  if (navigator.webdriver || !grupos().length || S.meta.bienvenida === hoy() || $('#splash')) return;
-  setMeta('bienvenida', hoy());
+  if (navigator.webdriver || !grupos().length || $('#splash')) return;
   const pd = partesDocente();
   const sp = document.createElement('div');
   sp.id = 'splash';
@@ -551,6 +550,8 @@ function vistaGrupos(v) {
 /* ---------------- Vista: Pasar lista ---------------- */
 function vistaLista(v, gid, mArg) {
   if (!gid) {
+    const foco = claseQueToca();
+    if (foco) { fijarEscuela(foco.esc); location.replace('#/lista/' + encodeURIComponent(foco.c.g) + '/' + foco.c.m); return; }
     if (!escActual() && escuelasEnUso().length > 1) { vistaInicio(v); return; }
     const esc = escActual() || '202', ult = S.meta['ultimoGrupo_' + esc] || (esc === '202' ? S.meta.ultimoGrupo : null);
     if (ult && grupo(ult) && escDe(ult) === esc) { location.replace('#/lista/' + encodeURIComponent(ult)); return; }
@@ -584,6 +585,7 @@ function vistaLista(v, gid, mArg) {
   </div>
   <div class="tenue">${h(fmtLargo(f))}${f === hoy() ? ' (hoy)' : ''}${clase ? '' : ` · <b>${motivo ? h(motivo) : `No hay ${h(nm)} con este grupo este día`}</b>; puedes registrar igualmente.`}</div>
   <div class="contadores" id="contadores"></div>
+  <div id="copiar-asis"></div>
   ${avisoBloqueo(gid, f, m)}
   <div class="herr">
     <input type="search" id="buscar" placeholder="Buscar alumno…" value="${h(S.busqueda)}" aria-label="Buscar por nombre">
@@ -605,6 +607,7 @@ function vistaLista(v, gid, mArg) {
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaLista = diaDeClaseVecino(gid, S.fechaLista, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'todos') marcarTodos(gid);
+    else if (acc === 'copiar') copiarAsistencia(gid, b.dataset.de);
     else if (acc === 'desbloquear') {
       if (!await confirmar('Corregir asistencia', `¿Seguro que quieres corregir la lista de ${g.nombre} (${nm}) del ${fmtF(S.fechaLista)}? Quedará abierta ${MIN_DESBLOQUEO} minutos y cada cambio quedará anotado.`, 'Sí, corregir', false)) return;
       S.desbloqueos[gid + '|' + S.fechaLista + '|' + m] = Date.now() + MIN_DESBLOQUEO * 60000; render();
@@ -689,6 +692,7 @@ function pintarContadores(gid) {
   const f = S.fechaLista, m = S.mat || 'TEC', lista = alumnosDeLista(gid, f);
   let a = 0, fa = 0; lista.forEach(s => { const e = estado(s.id, f, m); if (e === 'A') a++; else if (e === 'F') fa++; });
   const c = $('#contadores'); if (!c) return;
+  pintarCopiar(gid);
   c.innerHTML = contadoresHtml([['a', 'A', a, 'Asistencias'], ['f', 'F', fa, 'Faltas'], ['p', 'pL', lista.length - a - fa, 'Sin registrar']]);
   aplicarFiltro();
 }
@@ -704,6 +708,44 @@ async function marcar(gid, sid, e) {
   const li = document.getElementById('al-' + sid);
   if (li) { const n = li.querySelector('.num').textContent.replace('.', ''); li.outerHTML = filaAlumno(s, n, f, m); }
   pintarContadores(gid);
+}
+function claseQueToca(ahora = new Date()) {
+  const d = ahora.getDay(), mm = ahora.getHours() * 60 + ahora.getMinutes(), f = ymd(ahora);
+  if (d < 1 || d > 5 || sinClaseSet().has(f)) return null;
+  const ses = sesionesDelDia(d).filter(o => grupo(o.c.g));
+  return ses.find(o => mm >= aMin(o.ini) && mm < aMin(o.fin)) || ses.find(o => aMin(o.ini) > mm) || null;
+}
+function fuenteCopia(gid, f, m) {   // otra materia del mismo grupo y día con lista ya pasada
+  const al = alumnosDeLista(gid, f), pend = al.filter(s => !estado(s.id, f, m));
+  if (!pend.length) return null;
+  let mejor = null;
+  materiasDe(gid).filter(x => x !== m).forEach(x => {
+    const n = pend.filter(s => ['A', 'F'].includes(estado(s.id, f, x))).length;
+    if (n && (!mejor || n > mejor.n)) mejor = { m: x, n, a: pend.filter(s => estado(s.id, f, x) === 'A').length, fa: pend.filter(s => estado(s.id, f, x) === 'F').length };
+  });
+  return mejor;
+}
+function pintarCopiar(gid) {
+  const el = $('#copiar-asis'); if (!el) return;
+  const f = S.fechaLista, m = S.mat || 'TEC', src = listaBloqueada(gid, f, m) ? null : fuenteCopia(gid, f, m);
+  el.innerHTML = src ? `<div class="copiar"><span>📋 Hoy ya pasaste lista en <b>${h(nombreMateria(src.m, gid))}</b>. ¿Copiar a ${h(nombreMateria(m, gid))}? <small>${src.a} asistencia(s) · ${src.fa} falta(s)</small></span><button class="btn primary small" data-acc="copiar" data-de="${src.m}">Copiar</button></div>` : '';
+}
+async function copiarAsistencia(gid, de) {
+  const f = S.fechaLista, m = S.mat || 'TEC';
+  if (listaBloqueada(gid, f, m)) { toast('La lista está bloqueada. Usa «Desbloquear para corregir».'); return; }
+  const pend = alumnosDeLista(gid, f).filter(s => !estado(s.id, f, m) && ['A', 'F'].includes(estado(s.id, f, de)));
+  if (!pend.length) { toast('No hay nada que copiar.'); return; }
+  const corr = bloqueoNatural(f, escDe(gid));
+  await guardar(pend.flatMap(s => { const e = estado(s.id, f, de); return corr ? [cambiarEstado(s, f, e, m), correccion(s, f, '', e, m)] : [cambiarEstado(s, f, e, m)]; }));
+  const ids = pend.map(s => s.id);
+  pintarAlumnos(gid);
+  toast(`Se copió la asistencia de ${nombreMateria(de, gid)} a ${ids.length} alumno(s). Revisa si alguien llegó o se fue.`, {
+    accion: 'Deshacer', ms: 10000, alPulsar: async () => {
+      if (listaBloqueada(gid, f, m)) { toast('La lista ya se bloqueó; desbloquéala para deshacer.'); return; }
+      const cambios = ids.map(id => alumno(id)).filter(s => s && estado(s.id, f, m)).flatMap(s => { const e = estado(s.id, f, m); return corr ? [cambiarEstado(s, f, '', m), correccion(s, f, e, '', m)] : [cambiarEstado(s, f, '', m)]; });
+      await guardar(cambios); render(); toast('Se deshizo la copia.');
+    }
+  });
 }
 async function marcarTodos(gid) {
   const f = S.fechaLista, m = S.mat || 'TEC';
@@ -2363,6 +2405,8 @@ async function iniciar() {
   window.addEventListener('hashchange', alCambiarRuta);
   window.addEventListener('online', () => { pintarEstado(); sincronizar(false); });
   window.addEventListener('offline', pintarEstado);
+  let ocultaDesde = 0;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ocultaDesde = Date.now(); else if (ocultaDesde && Date.now() - ocultaDesde > 30 * 60000) { ocultaDesde = 0; mostrarBienvenida(); } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.fechaLista < hoy() && S.vistaActual !== 'lista') S.fechaLista = hoy(); if (S.fechaTrab && S.fechaTrab < hoy() && S.vistaActual !== 'trabajos') S.fechaTrab = hoy(); sincronizar(false); } });
   document.addEventListener('focusout', () => { setTimeout(() => { if (S.pendienteRender && !(document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName))) { S.pendienteRender = false; refrescarSiConviene(); } }, 200); });
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(false); }, 90000);

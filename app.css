@@ -384,3 +384,5 @@ ul.riesgo small{color:var(--rojo)}
 #splash .sp-go{position:absolute;bottom:calc(3.5rem + env(safe-area-inset-bottom));background:#5dcaa5;color:#04342c;border:none;font:inherit;font-weight:700;font-size:1rem;padding:.8rem 1.6rem;border-radius:999px}
 #splash .sp-saltar{position:absolute;top:calc(1rem + env(safe-area-inset-top));right:1rem;background:transparent;border:1px solid #85b7eb;color:#b5d4f4;font:inherit;font-size:.85rem;padding:.3rem .8rem;border-radius:999px}
 .escuelas.mini .esc-btn,.escuelas.mini .esc-btn .esc-num,.escuelas.mini .esc-btn strong,.escuelas.mini .esc-btn span{color:#fff !important}
+.copiar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#e8f0fb;border:1px solid var(--azul);border-radius:12px;padding:.55rem .7rem;margin:.2rem 0 .6rem}
+.copiar small{display:block;color:var(--tenue);font-size:.8rem}
