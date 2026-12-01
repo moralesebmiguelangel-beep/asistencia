@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -319,8 +319,92 @@ function render() {
   pintarEstado();
 }
 /* ---------------- Vista: Grupos ---------------- */
+/* ---------------- Inicio moderno (v2.7) ---------------- */
+function partesDocente() {
+  const w = docenteBit().trim().split(/\s+/);
+  const tit = /\.$/.test(w[0]) ? w.shift() : '';
+  const nombres = w.length > 2 ? w.slice(0, -2).join(' ') : w.join(' ');
+  return { formal: (tit ? tit + ' ' : '') + nombres, nombre: nombres };
+}
+function saludoHora() { const hh = new Date().getHours(); return hh < 12 ? 'Buenos días' : hh < 19 ? 'Buenas tardes' : 'Buenas noches'; }
+function textoVacaciones(f) {
+  const sc = (config().sinClase || []).filter(x => /vacaciones/i.test(x.m)).map(x => x.f).sort();
+  if (sc.includes(f)) return '¡Felices vacaciones!';
+  const prox = sc.find(x => x > f);
+  const dif = x => Math.round((aFecha(x) - aFecha(f)) / 864e5);
+  if (prox) { const n = dif(prox); return n === 1 ? 'Mañana empiezan las vacaciones' : `Faltan ${n} días para vacaciones`; }
+  const fin = config().fin; if (fin && fin > f) return `Faltan ${dif(fin)} días para fin de ciclo`;
+  return '';
+}
+function pctAsist(esc, fechas) {
+  const gs = new Set(gruposEsc(esc).map(g => g.id)), fs = new Set(fechas);
+  let a = 0, fa = 0; const por = {};
+  for (const it of S.items.values()) {
+    if (it.t !== 'r' || it.del || !it.d || !fs.has(it.d.f) || !gs.has(it.d.g)) continue;
+    const x = por[it.d.f] || (por[it.d.f] = { a: 0, f: 0 });
+    if (it.d.e === 'A') { a++; x.a++; } else if (it.d.e === 'F') { fa++; x.f++; }
+  }
+  const p = (A, F) => A + F ? Math.round(100 * A / (A + F)) : null;
+  return { total: p(a, fa), dia: Object.fromEntries(Object.entries(por).map(([k, v]) => [k, p(v.a, v.f)])) };
+}
+function cumplimientoGrupo(gid, ini, fin) {
+  const acts = vivos('a').map(i => i.d).filter(a => a.diaria && a.g === gid && a.entrega >= ini && a.entrega <= fin);
+  let pts = 0, n = 0;
+  acts.forEach(a => alumnosDeLista(gid, a.entrega).forEach(s => { const e = estTrabEf(a, s.id).e; if (!e) return; n++; pts += e === 'T' ? 1 : e === 'A' ? 0.5 : 0; }));
+  return n ? Math.round(100 * pts / n) : null;
+}
+function alumnosEnRiesgo(esc) {
+  const f = hoy(), desde = sumarDias(f, -30), r = [];
+  const faltas = {};
+  for (const it of S.items.values()) if (it.t === 'r' && !it.del && it.d && it.d.e === 'F' && it.d.f >= desde && it.d.f <= f) faltas[it.d.s] = (faltas[it.d.s] || 0) + 1;
+  gruposEsc(esc).forEach(g => {
+    const acts = vivos('a').map(i => i.d).filter(a => a.diaria && a.g === g.id && a.entrega <= f).sort((x, y) => y.entrega.localeCompare(x.entrega)).slice(0, 5);
+    alumnosDe(g.id).filter(s => activoEn(s, f)).forEach(s => {
+      const nNada = acts.filter(a => estTrabEf(a, s.id).e === 'N').length, nF = faltas[s.id] || 0;
+      const motivos = [];
+      if (nF >= 3) motivos.push(`${nF} faltas en 30 días`);
+      if (nNada >= 3) motivos.push(`${nNada} de sus últimas ${acts.length} actividades sin trabajar`);
+      if (motivos.length) r.push({ s, motivos });
+    });
+  });
+  return r;
+}
+function anilloClase(pct, centro, abajo) {
+  const r = 34, c = 2 * Math.PI * r, l = Math.max(0, Math.min(1, pct)) * c;
+  return `<svg class="anillo" width="78" height="78" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="${r}" fill="none" stroke="#1d4f86" stroke-width="9"/><circle cx="42" cy="42" r="${r}" fill="none" stroke="#5dcaa5" stroke-width="9" stroke-linecap="round" stroke-dasharray="${l.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/><text x="42" y="41" text-anchor="middle" class="a1">${h(centro)}</text><text x="42" y="57" text-anchor="middle" class="a2">${h(abajo)}</text></svg>`;
+}
+function tarjetaHero(ahora) {
+  const d = ahora.getDay(), mm = ahora.getHours() * 60 + ahora.getMinutes(), f = ymd(ahora);
+  const motivo = sinClaseSet().get(f);
+  const ses = d >= 1 && d <= 5 && !motivo ? sesionesDelDia(d) : [];
+  const act = ses.find(o => mm >= aMin(o.ini) && mm < aMin(o.fin)), sig = ses.find(o => aMin(o.ini) > mm && o !== act);
+  const txt = o => `${nombreGrupoH(o.c.g)} · ${nombreMateria(o.c.m, o.c.g)}`;
+  const btn = o => grupo(o.c.g) ? `<a class="hero-btn" href="#/lista/${encodeURIComponent(o.c.g)}/${o.c.m}">✓ Pasar lista</a>` : '';
+  if (act) {
+    const dur = aMin(act.fin) - aMin(act.ini), falta = aMin(act.fin) - mm;
+    return `<div class="hero">${anilloClase((dur - falta) / dur, String(falta), 'min')}<div class="hero-t"><span class="hero-et">● En clase ahora · ${h(escuela(act.esc).corto)}</span><b>${h(txt(act))}</b><small>${act.ini} – ${act.fin}${sig ? ` · sigue ${h(nombreGrupoH(sig.c.g))} a las ${sig.ini}` : ''}</small>${btn(act)}</div></div>`;
+  }
+  if (sig) {
+    const falta = aMin(sig.ini) - mm;
+    return `<div class="hero">${anilloClase(0, falta > 99 ? Math.round(falta / 60) + 'h' : String(falta), falta > 99 ? 'aprox.' : 'min')}<div class="hero-t"><span class="hero-et">Siguiente clase · ${h(escuela(sig.esc).corto)}</span><b>${h(txt(sig))}</b><small>Empieza a las ${sig.ini}</small>${btn(sig)}</div></div>`;
+  }
+  const msg = d < 1 || d > 5 ? 'Fin de semana' : motivo ? motivo : ses.length ? 'Jornada terminada' : 'Hoy no tienes clases';
+  const sub = d < 1 || d > 5 ? '¡Descansa!' : motivo ? 'Sin clases según tu calendario' : ses.length ? `Diste ${ses.length} clase(s) hoy` : '';
+  return `<div class="hero">${anilloClase(ses.length && !motivo ? 1 : 0, ses.length && !motivo ? '✓' : '—', '')}<div class="hero-t"><span class="hero-et">Hoy</span><b>${h(msg)}</b><small>${h(sub)}</small></div></div>`;
+}
+function pendientesHoy(ahora) {
+  const d = ahora.getDay(), mm = ahora.getHours() * 60 + ahora.getMinutes(), f = ymd(ahora);
+  const ses = d >= 1 && d <= 5 && !sinClaseSet().has(f) ? sesionesDelDia(d).filter(o => grupo(o.c.g)) : [];
+  const listas = [], trabs = [];
+  ses.forEach(o => {
+    const al = alumnosDeLista(o.c.g, f);
+    if (aMin(o.ini) <= mm && al.length && al.some(s => !estado(s.id, f, o.c.m))) listas.push(o);
+    if (aMin(o.fin) <= mm) { const a = actDiariaPseudo(o.c.g, o.c.m, f); if (al.some(s => !estTrabEf(a, s.id).e)) trabs.push(o); }
+  });
+  return { listas, trabs };
+}
 function vistaInicio(v) {
-  $('#titulo').textContent = 'Asistencia';
+  $('#titulo').textContent = 'Inicio';
   if (!grupos().length) {
     v.innerHTML = `<div class="card"><h2>Bienvenido</h2>
       <p>Aún no hay grupos en este dispositivo.</p>
@@ -328,24 +412,120 @@ function vistaInicio(v) {
       <p class="tenue">¿Ya los importaste en otro dispositivo? Ve a <a href="#/config">Configuración → Sincronización</a> y vincula este dispositivo para descargarlos.</p></div>`;
     return;
   }
-  const ahora = new Date(), d = ahora.getDay(), mm = ahora.getHours() * 60 + ahora.getMinutes(), f = hoy();
-  const ses = d >= 1 && d <= 5 && !sinClaseSet().has(f) ? sesionesDelDia(d) : [];
+  const ahora = new Date(), f = ymd(ahora), dw = ahora.getDay(), mm = ahora.getHours() * 60 + ahora.getMinutes();
+  const ses = dw >= 1 && dw <= 5 && !sinClaseSet().has(f) ? sesionesDelDia(dw) : [];
   const actual = ses.find(o => mm >= aMin(o.ini) && mm < aMin(o.fin)), sig = ses.find(o => aMin(o.ini) > mm && o !== actual);
-  const destacada = (actual || sig || {}).esc;
-  v.innerHTML = `<p class="tenue" style="margin-top:0">${h(fmtLargo(f))}</p><p style="margin:.2rem 0 .7rem">¿En qué escuela vas a trabajar?</p>
-  <div class="escuelas">${escuelas().map(e => {
-    const gs = gruposEsc(e.id), nAl = gs.reduce((t, g) => t + alumnosDe(g.id).filter(s => activoEn(s, f)).length, 0);
-    const mias = ses.filter(o => o.esc === e.id), act = mias.find(o => o === actual), prox = mias.find(o => aMin(o.ini) > mm && o !== act);
-    let linea = '';
-    if (act) linea = `<span class="ahora-e">● Ahora: ${h(nombreMateria(act.c.m, act.c.g))} · ${h(nombreGrupoH(act.c.g))}</span>`;
-    if (prox) linea += `<span>Siguiente: ${h(nombreMateria(prox.c.m, prox.c.g))} · ${h(nombreGrupoH(prox.c.g))} a las ${prox.ini}</span>`;
-    if (!linea) linea = `<span>${mias.length ? 'Ya terminaron tus clases de hoy' : 'Hoy no tienes clases aquí'}</span>`;
-    const nombre = e.nombre.replace(/^Escuela Secundaria Técnica No\. \d+\s*/, '').replace(/[“”"]/g, '');
-    return `<a class="esc-btn esc-${h(e.id)} ${e.id === destacada ? 'destacada' : ''}" href="#/e/${h(e.id)}" data-esc="${h(e.id)}">
-      <span class="esc-num">${h(e.corto)}</span><strong>${h(nombre)}</strong>
-      <small>${gs.length ? `${gs.length} grupo(s) · ${nAl} alumnos` : 'Sin alumnos todavía'}</small>${linea}</a>`;
-  }).join('')}</div>`;
+  const foco = actual || sig;
+  const destacada = (foco || {}).esc;
+  const escs = escuelas().filter(e => gruposEsc(e.id).length);
+  const escSt = S.escStats && escs.some(e => e.id === S.escStats) ? S.escStats : (escActual() && escs.some(e => e.id === escActual()) ? escActual() : (escs[0] || {}).id || '202');
+  const pd = partesDocente(), vac = textoVacaciones(f);
+  // accesos
+  const escA = escActual() || (foco ? foco.esc : '202');
+  const ult = S.meta['ultimoGrupo_' + escA];
+  const gLista = foco && grupo(foco.c.g) ? `#/lista/${encodeURIComponent(foco.c.g)}/${foco.c.m}` : '#/lista';
+  const gTrab = foco && grupo(foco.c.g) ? `#/trabajos/${encodeURIComponent(foco.c.g)}/${foco.c.m}` : ult && grupo(ult) ? `#/trabajos/${encodeURIComponent(ult)}` : '#/lista';
+  const icono = (href, color, sim, txt, extra = '') => `<a class="ico" href="${href}"${extra}><span class="ico-q" style="background:${color}">${sim}</span><small>${txt}</small></a>`;
+  const SV = p => `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const iconos = [
+    icono(gLista, '#1d9e75', SV('<path d="M9 11l3 3l8 -8"/><path d="M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"/>'), 'Pasar lista'),
+    icono(gTrab, '#ba7517', SV('<path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/><path d="M9 12h6M9 16h4"/>'), 'Trabajos'),
+    icono('#/bitacora', '#a32d2d', SV('<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-11a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1m3 0v18"/><path d="M13 8h2M13 12h2"/>'), 'Bitácora'),
+    icono('#/horario', '#534ab7', SV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>'), 'Horario'),
+    icono('#/reporte', '#185fa5', SV('<path d="M3 12h4v8h-4zM10 8h4v12h-4zM17 4h4v16h-4z"/>'), 'Reportes'),
+    icono(`#/e/${h(escA)}`, '#0f6e56', SV('<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0 -3 -3.85"/>'), 'Grupos'),
+    icono('whatsapp://', '#25d366', SV('<path d="M3 21l1.65 -3.8a9 9 0 1 1 3.4 2.9l-5.05 .9"/><path d="M9 10a.5 .5 0 0 0 1 0v-1a.5 .5 0 0 0 -1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0 -1h-1a.5 .5 0 0 0 0 1"/>'), 'WhatsApp', ' data-acc="whatsapp"'),
+    icono('#/config', '#5f5e5a', SV('<path d="M10.3 4.3c.4 -1.8 3 -1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5 -.9 3.3 .8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8 .4 1.8 3 0 3.4a1.7 1.7 0 0 0 -1 2.6c.9 1.5 -.9 3.3 -2.4 2.4a1.7 1.7 0 0 0 -2.6 1c-.4 1.8 -3 1.8 -3.4 0a1.7 1.7 0 0 0 -2.5 -1c-1.6 .9 -3.3 -.9 -2.4 -2.4a1.7 1.7 0 0 0 -1.1 -2.6c-1.8 -.4 -1.8 -3 0 -3.4a1.7 1.7 0 0 0 1.1 -2.5c-.9 -1.6 .9 -3.3 2.4 -2.4c1 .6 2.3 .1 2.5 -1.1z"/><circle cx="12" cy="12" r="3"/>'), 'Ajustes'),
+  ].join('');
+  // estadísticas de la semana
+  const [lun] = rangoSemana(f), dias = [0, 1, 2, 3, 4].map(i => sumarDias(lun, i)).filter(x => x <= f);
+  const st = pctAsist(escSt, dias), ant = pctAsist(escSt, [0, 1, 2, 3, 4].map(i => sumarDias(lun, i - 7)));
+  const LET = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
+  const barras = [0, 1, 2, 3, 4].map(i => { const x = sumarDias(lun, i), p = st.dia[x]; const alto = p == null ? 4 : Math.max(8, Math.round((Math.max(p, 50) - 50) / 50 * 60)); return `<div class="br${x === f ? ' hoy' : ''}"><small>${p == null ? '' : p + '%'}</small><div class="b${p == null ? ' vacia' : ''}" style="height:${alto}px"></div><small>${x === f ? 'Hoy' : LET[i]}</small></div>`; }).join('');
+  const dif = st.total != null && ant.total != null ? st.total - ant.total : null;
+  const cumpl = gruposEsc(escSt).map(g => ({ g, p: cumplimientoGrupo(g.id, lun, f) }));
+  const conDatos = cumpl.filter(x => x.p != null), prom = conDatos.length ? Math.round(conDatos.reduce((t, x) => t + x.p, 0) / conDatos.length) : null;
+  const selEsc = escs.length > 1 ? `<div class="seg">${escs.map(e => `<button type="button" data-acc="esc-st" data-esc="${h(e.id)}" class="${e.id === escSt ? 'on' : ''}">${h(e.corto)}</button>`).join('')}</div>` : '';
+  // pendientes
+  const pen = pendientesHoy(ahora), incs = incidencias().filter(d => !incCompleta(d)), riesgo = alumnosEnRiesgo(escSt);
+  const fila = (acc, href, color, txt, n, extra = '') => `<${href ? `a href="${href}"` : `button type="button" data-acc="${acc}"`} class="pend-f${n ? '' : ' ok'}"><span class="pend-i" style="color:${n ? color : 'var(--verde)'}">${n ? '●' : '✓'}</span><span class="pend-t">${txt}${extra}</span><b>${n || ''}</b><span class="pend-c">›</span></${href ? 'a' : 'button'}>`;
+  const l0 = pen.listas[0], t0 = pen.trabs[0];
+  v.innerHTML = `<div class="dash">
+    <div class="dash-top">
+      <p class="dash-f">${h(fmtLargo(f))}${vac ? ` · ${h(vac)}` : ''}</p>
+      <h2 class="dash-h">${h(saludoHora())}, ${h(pd.nombre)}</h2>
+      ${tarjetaHero(ahora)}
+    </div>
+    <div class="icos">${iconos}</div>
+    <div class="card dash-c">
+      <div class="dash-ct"><div><small>Asistencia de la semana</small><b class="big">${st.total == null ? '—' : st.total + '%'}</b></div>
+        <div class="dash-cr">${selEsc}${dif == null ? '' : `<span class="chip-d ${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲ +' : '▼ '}${dif}% vs. semana pasada</span>`}</div></div>
+      <div class="barras">${barras}</div>
+    </div>
+    <div class="card dash-c">
+      <div class="dash-ct"><div><small>Trabajos cumplidos esta semana</small></div><b class="mid">${prom == null ? '—' : prom + '%'}</b></div>
+      ${cumpl.map(({ g, p }) => `<a class="cum" href="#/trabajos/${encodeURIComponent(g.id)}"><span>${h(g.nombre)}</span><span class="cum-t"><span style="width:${p || 0}%;background:${p == null ? 'transparent' : p >= 70 ? '#1d9e75' : p >= 50 ? '#ef9f27' : '#e24b4a'}"></span></span><span class="cum-p">${p == null ? 'sin datos' : p + '%'}</span></a>`).join('')}
+    </div>
+    <h3 class="dash-s">Pendientes</h3>
+    <div class="pend">
+      ${fila('', l0 ? `#/lista/${encodeURIComponent(l0.c.g)}/${l0.c.m}` : '#/lista', '#ba7517', pen.listas.length ? 'Listas sin completar hoy' : 'Listas de hoy al día', pen.listas.length, l0 ? `<small>${h(nombreGrupoH(l0.c.g))} · ${h(nombreMateria(l0.c.m, l0.c.g))}</small>` : '')}
+      ${fila('', t0 ? `#/trabajos/${encodeURIComponent(t0.c.g)}/${t0.c.m}` : gTrab, '#ba7517', pen.trabs.length ? 'Trabajos sin registrar hoy' : 'Trabajos de hoy al día', pen.trabs.length, t0 ? `<small>${h(nombreGrupoH(t0.c.g))} · ${h(nombreMateria(t0.c.m, t0.c.g))}</small>` : '')}
+      ${fila('', '#/bitacora', '#a32d2d', incs.length ? 'Incidencias por redactar' : 'Bitácora al día', incs.length)}
+      ${fila('riesgo', '', '#a32d2d', riesgo.length ? 'Alumnos en riesgo' : 'Sin alumnos en riesgo', riesgo.length, `<small>${h(escuela(escSt).corto)} · faltas y trabajos</small>`)}
+    </div>
+    <h3 class="dash-s">Tus escuelas</h3>
+    <div class="escuelas mini">${escuelas().map(e => {
+      const gs = gruposEsc(e.id), nAl = gs.reduce((t, g) => t + alumnosDe(g.id).filter(s => activoEn(s, f)).length, 0);
+      const nombre = e.nombre.replace(/^Escuela Secundaria Técnica No\. \d+\s*/, '').replace(/[“”"]/g, '');
+      return `<a class="esc-btn esc-${h(e.id)} ${e.id === destacada ? 'destacada' : ''}" href="#/e/${h(e.id)}" data-esc="${h(e.id)}"><span class="esc-num">${h(e.corto)}</span><strong>${h(nombre)}</strong><small>${gs.length ? `${gs.length} grupo(s) · ${nAl} alumnos` : 'Sin alumnos todavía'}</small></a>`;
+    }).join('')}</div>
+  </div>`;
+  v.onclick = async ev => {
+    const b = ev.target.closest('[data-acc]'); if (!b) return;
+    if (b.dataset.acc === 'esc-st') { S.escStats = b.dataset.esc; render(); }
+    else if (b.dataset.acc === 'whatsapp') { ev.preventDefault(); location.href = 'whatsapp://'; }
+    else if (b.dataset.acc === 'riesgo') {
+      if (!riesgo.length) { toast('Ningún alumno en riesgo por ahora. ¡Bien!'); return; }
+      dialogo({ titulo: `Alumnos en riesgo · ${escuela(escSt).corto}`, ok: 'Cerrar', cancelar: null,
+        html: `<p class="tenue">3 o más faltas en los últimos 30 días, o 3 o más «No hizo nada» en sus últimas 5 actividades diarias.</p><ul class="riesgo">${riesgo.map(x => `<li><a href="#/trabajos/${encodeURIComponent(x.s.g)}"><b>${h(nombreCompleto(x.s))}</b> <span class="tenue">${h(nombreGrupoH(x.s.g))}</span><small>${h(x.motivos.join(' · '))}</small></a></li>`).join('')}</ul>` });
+    }
+  };
 }
+setInterval(() => { if (S.vistaActual === '' || S.vistaActual === 'inicio') { if (!document.querySelector('dialog[open]') && document.visibilityState === 'visible') render(); } }, 30000);
+
+/* -- Bienvenida: una vez al día, con letras y sonido -- */
+function mostrarBienvenida() {
+  if (navigator.webdriver || !grupos().length || S.meta.bienvenida === hoy() || $('#splash')) return;
+  setMeta('bienvenida', hoy());
+  const pd = partesDocente();
+  const sp = document.createElement('div');
+  sp.id = 'splash';
+  sp.innerHTML = `<div class="sp-logo">${'<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 9l-10 -4l-10 4l10 4l10 -4v6"/><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"/></svg>'}</div>
+    <p class="sp1" id="sp1"></p><p class="sp2" id="sp2"></p><p class="sp3" id="sp3">${h(saludoHora() === 'Buenos días' ? 'Que tengas un excelente día con tus grupos' : 'Que tengas una excelente jornada')} · ${h(fmtLargo(hoy()))}</p>
+    <button type="button" class="sp-go" id="sp-go">▶ Toca para comenzar</button><button type="button" class="sp-saltar" id="sp-saltar">Saltar</button>`;
+  document.body.appendChild(sp);
+  requestAnimationFrame(() => sp.classList.add('on'));
+  let ctx = null, corriendo = false, cerrado = false;
+  const tono = (f, d, vol, tipo) => { if (!ctx) return; try { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = tipo || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + d); o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + d); } catch { } };
+  const esp = ms => new Promise(r => setTimeout(r, ms));
+  const cerrar = () => { if (cerrado) return; cerrado = true; sp.classList.add('fuera'); setTimeout(() => sp.remove(), 400); };
+  const escribe = async (el, t, vel) => { for (const ch of t) { if (cerrado) return; el.textContent += ch; if (ch !== ' ') tono(1500 + Math.random() * 500, 0.025, 0.05, 'square'); await esp(vel); } };
+  const correr = async () => {
+    if (corriendo) { cerrar(); return; }
+    corriendo = true; $('#sp-go', sp).remove();
+    sp.querySelector('.sp-logo').classList.add('on'); tono(392, 0.3, 0.08);
+    await esp(120);
+    await escribe($('#sp1', sp), 'Bienvenido', 28);
+    await escribe($('#sp2', sp), pd.formal, 30);
+    [659, 784, 1047].forEach((fr, i) => setTimeout(() => tono(fr, 0.45, 0.12), i * 80));
+    $('#sp3', sp).classList.add('on');
+    await esp(600); cerrar();
+  };
+  $('#sp-saltar', sp).onclick = ev => { ev.stopPropagation(); cerrar(); };
+  sp.onclick = () => { if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume && ctx.resume(); } catch { } } correr(); };
+  setTimeout(() => { if (!corriendo && !cerrado) correr(); }, 1600);   // si no toca, corre sin sonido
+}
+
 function vistaGrupos(v) {
   const esc = escActual() || '202';
   $('#titulo').textContent = escuela(esc).corto;
@@ -2194,6 +2374,7 @@ async function iniciar() {
   }, 15000);
   setInterval(() => { if (S.vistaActual === 'horario' && document.visibilityState === 'visible' && !$('#dlg').open) { const x = $('#h-ahora'); if (x) x.innerHTML = tarjetaAhora(null, new Date()); } }, 30000);
   alCambiarRuta();
+  mostrarBienvenida();
   sincronizar(false);
   registrarSW();
 }
