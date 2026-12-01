@@ -300,3 +300,10 @@ ul.incs .inc-est{font-size:.8rem;white-space:nowrap}
 .bit .bit-portada .datos{width:100%;font-size:11.5pt}
 .bit .bit-portada .datos p{margin:.55rem 0}
 .bit .bit-portada .conf{margin-top:auto;font-style:italic;color:#595959;font-size:8.5pt;text-align:center}
+
+/* ---- v2.6 Filtro por contador ---- */
+button.contador{font:inherit;font-size:.85rem;cursor:pointer;touch-action:manipulation;width:100%}
+.contador.sel{outline:3px solid var(--azul);outline-offset:2px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.filtro-aviso{display:flex;align-items:center;justify-content:space-between;gap:.5rem;background:#e8f0fb;border:1px solid var(--azul);border-radius:10px;padding:.35rem .6rem;margin:-.1rem 0 .5rem;font-size:.92rem}
+#alumnos[data-filtro="A"] li.alumno:not(.st-A),#alumnos[data-filtro="F"] li.alumno:not(.st-F),#alumnos[data-filtro="pL"] li.alumno.st-A,#alumnos[data-filtro="pL"] li.alumno.st-F,
+#alumnos[data-filtro="wT"] li.alumno:not(.st-wT),#alumnos[data-filtro="wA"] li.alumno:not(.st-wA),#alumnos[data-filtro="wN"] li.alumno:not(.st-wN),#alumnos[data-filtro="N0"] li.alumno:not(.st-N0){display:none}

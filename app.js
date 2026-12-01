@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -420,6 +420,7 @@ function vistaLista(v, gid, mArg) {
     const b = ev.target.closest('[data-acc]'); if (!b) return;
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
+    if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
     if (acc === 'inc') { abrirIncidencia(b.dataset.s, S.fechaLista, m); return; }
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaLista = diaDeClaseVecino(gid, S.fechaLista, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
@@ -462,6 +463,27 @@ function avisoBloqueo(gid, f, m = 'TEC') {
   return `<div class="bloqueo"><span>🔒 <b>${motivo}:</b> la asistencia está bloqueada.</span><button class="btn small primary" data-acc="desbloquear">🔓 Desbloquear para corregir</button></div>`;
 }
 function correccion(s, f, de, a, m = 'TEC') { const d = { g: s.g, s: s.id, f, de, a, cuando: new Date().toISOString() }; if (m !== 'TEC') d.m = m; return { t: 'h', id: 'h' + Date.now().toString(36) + aleatorio(5), d }; }
+/* Filtro al tocar un contador: muestra solo los alumnos de ese estado */
+function claveFiltro() { return location.hash + '|' + (S.vistaActual === 'lista' ? S.fechaLista : S.vistaActual === 'trabajos' ? S.fechaTrab : ''); }
+function filtroActivo() { return S.filtro && S.filtro.k === claveFiltro() ? S.filtro.v : ''; }
+function contadoresHtml(items) { const fa = filtroActivo(); return items.map(([cls, fil, n, txt, extra]) => `<button type="button" class="contador ${cls}${fa === fil ? ' sel' : ''}" data-acc="filtro" data-fil="${fil}" aria-pressed="${fa === fil}" title="Mostrar solo: ${txt}"><b>${n}</b>${txt}${extra || ''}</button>`).join(''); }
+function aplicarFiltro() {
+  const ul = $('#alumnos'), c = $('#contadores'); if (!ul || !c) return;
+  const fa = filtroActivo();
+  if (fa) ul.dataset.filtro = fa; else delete ul.dataset.filtro;
+  let av = $('#filtro-aviso');
+  if (!fa) { if (av) av.remove(); return; }
+  const b = c.querySelector(`[data-fil="${fa}"]`), n = b ? b.querySelector('b').textContent : '0', txt = b ? b.textContent.slice(n.length).replace(/\d+ faltó$/, '') : '';
+  if (!av) { av = document.createElement('div'); av.id = 'filtro-aviso'; c.after(av); }
+  av.className = 'filtro-aviso';
+  av.innerHTML = `<span>Mostrando solo: <b>${h(txt)}</b> (${n})${n === '0' ? ' · no hay alumnos' : ''}</span><button type="button" class="btn small" data-acc="filtro" data-fil="">Ver todos</button>`;
+}
+function tocarFiltro(fil) {
+  const v = !fil || filtroActivo() === fil ? '' : fil;
+  S.filtro = { k: claveFiltro(), v };
+  $$('#contadores .contador').forEach(b => { const on = !!v && b.dataset.fil === v; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  aplicarFiltro();
+}
 function filaAlumno(s, i, f, m = S.mat || 'TEC') {
   const e = estado(s.id, f, m);
   const cls = e || 'N';
@@ -487,7 +509,8 @@ function pintarContadores(gid) {
   const f = S.fechaLista, m = S.mat || 'TEC', lista = alumnosDeLista(gid, f);
   let a = 0, fa = 0; lista.forEach(s => { const e = estado(s.id, f, m); if (e === 'A') a++; else if (e === 'F') fa++; });
   const c = $('#contadores'); if (!c) return;
-  c.innerHTML = `<div class="contador a"><b>${a}</b>Asistencias</div><div class="contador f"><b>${fa}</b>Faltas</div><div class="contador p"><b>${lista.length - a - fa}</b>Sin registrar</div>`;
+  c.innerHTML = contadoresHtml([['a', 'A', a, 'Asistencias'], ['f', 'F', fa, 'Faltas'], ['p', 'pL', lista.length - a - fa, 'Sin registrar']]);
+  aplicarFiltro();
 }
 async function marcar(gid, sid, e) {
   const s = alumno(sid); if (!s) return;
@@ -1076,6 +1099,7 @@ function vistaTrabajos(v, gid, mArg) {
     const b = ev.target.closest('[data-acc]'); if (!b) return;
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
+    if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaTrab = diaDeClaseVecino(gid, S.fechaTrab, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'wT' || acc === 'wA' || acc === 'wN') marcarTrabDia(gid, m, f, [b.dataset.s], acc.slice(1));
@@ -1098,7 +1122,7 @@ function pintarTrabDia(gid, m, f) {
   ul.innerHTML = lista.map((s, i) => q && !claveNombre(nombreCompleto(s)).includes(q) ? '' : filaTrab(s, i + 1, a)).join('')
     || `<li class="tenue">${lista.length ? 'Ningún alumno coincide con la búsqueda.' : 'No hay alumnos activos.'}</li>`;
   const c = contarTrab(a, lista), el = $('#contadores');
-  if (el) el.innerHTML = `<div class="contador a"><b>${c.T}</b>Terminó</div><div class="contador av"><b>${c.A}</b>Avance</div><div class="contador f"><b>${c.N}</b>No hizo nada${c.faltas ? `<small>${c.faltas} faltó</small>` : ''}</div><div class="contador p"><b>${c.p}</b>Sin registrar</div>`;
+  if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); }
 }
 async function marcarTrabDia(gid, m, f, sids, e, forzar = false) {
   const existe = actividad(idDiaria(gid, m, f)), a = actDiariaPseudo(gid, m, f);
@@ -1113,7 +1137,7 @@ async function marcarTrabDia(gid, m, f, sids, e, forzar = false) {
     const s = alumno(sids[0]), li = document.getElementById('al-' + sids[0]);
     if (s && li) { const n = li.querySelector('.num').textContent.replace('.', ''); li.outerHTML = filaTrab(s, n, actDiariaPseudo(gid, m, f)); }
     const lista = alumnosDeLista(gid, f), c = contarTrab(actDiariaPseudo(gid, m, f), lista), el = $('#contadores');
-    if (el) el.innerHTML = `<div class="contador a"><b>${c.T}</b>Terminó</div><div class="contador av"><b>${c.A}</b>Avance</div><div class="contador f"><b>${c.N}</b>No hizo nada${c.faltas ? `<small>${c.faltas} faltó</small>` : ''}</div><div class="contador p"><b>${c.p}</b>Sin registrar</div>`;
+    if (el) { el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada', c.faltas ? `<small>${c.faltas} faltó</small>` : ''], ['p', 'N0', c.p, 'Sin registrar']]); aplicarFiltro(); }
   } else pintarTrabDia(gid, m, f);
 }
 function vistaTrabajo(v, gid, aid) {
@@ -1140,6 +1164,7 @@ function vistaTrabajo(v, gid, aid) {
     const b = ev.target.closest('[data-acc]'); if (!b) return;
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
+    if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
     if (acc === 'wT' || acc === 'wA' || acc === 'wN') marcarTrab(aid, b.dataset.s, acc.slice(1));
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'editar') { if (await dialogoActividad(gid, actividad(aid))) render(); }
@@ -1169,7 +1194,8 @@ function pintarTrabajos(a) {
 }
 function pintarContTrab(a) {
   const c = contarTrab(a, alumnosDeActividad(a)), el = $('#contadores'); if (!el) return;
-  el.innerHTML = `<div class="contador a"><b>${c.T}</b>Terminó</div><div class="contador av"><b>${c.A}</b>Avance</div><div class="contador f"><b>${c.N}</b>No hizo nada</div><div class="contador p"><b>${c.p}</b>Sin registrar</div>`;
+  el.innerHTML = contadoresHtml([['a', 'wT', c.T, 'Terminó'], ['av', 'wA', c.A, 'Avance'], ['f', 'wN', c.N, 'No hizo nada'], ['p', 'N0', c.p, 'Sin registrar']]);
+  aplicarFiltro();
 }
 async function marcarTrab(aid, sid, e) {
   const a = actividad(aid), s = alumno(sid); if (!a || !s) return;
