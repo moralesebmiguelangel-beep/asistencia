@@ -459,3 +459,100 @@ body.alerta-pend::after{content:"";position:fixed;inset:0;pointer-events:none;z-
 @keyframes latido{0%,100%{border-color:#e24b4a;box-shadow:inset 0 0 0 0 rgba(226,75,74,0)}50%{border-color:#f09595;box-shadow:inset 0 0 44px 8px rgba(226,75,74,.35)}}
 @media (prefers-reduced-motion:reduce){body.alerta-pend::after{animation:none}}
 @media print{body.alerta-pend::after{display:none}}
+
+/* ==========================================================================
+   v3.1 · PESTAÑAS FUTURISTAS + MODO OSCURO AUTOMÁTICO (solo estilos)
+   Este bloque va al FINAL de app.css. No cambia la lógica de la app:
+   solo sobreescribe la apariencia. Para quitarlo, borra desde aquí hasta el final.
+   ========================================================================== */
+:root{--neon:#00b8e6;--neon-f:rgba(0,184,230,.14);--neon-g:rgba(0,184,230,.35);--vidrio:rgba(255,255,255,.72);--vidrio-b:rgba(0,140,200,.18)}
+
+/* --- 1. Barra inferior (Inicio, Grupos, Horario…) --- */
+nav.bottom{background:var(--vidrio);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border-top:1px solid var(--vidrio-b);padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:2px}
+nav.bottom a{position:relative;border-radius:14px;min-height:56px;transition:color .35s cubic-bezier(.2,.8,.2,1),background .35s cubic-bezier(.2,.8,.2,1),text-shadow .35s}
+nav.bottom a span{transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .35s}
+nav.bottom a:hover{color:#0a7fae;background:var(--neon-f)}
+nav.bottom a.activo{color:#0369a1;background:var(--neon-f);font-weight:700;text-shadow:0 0 10px var(--neon-g)}
+nav.bottom a.activo span{transform:translateY(-2px) scale(1.12);filter:drop-shadow(0 0 6px var(--neon))}
+nav.bottom a::after{content:"";position:absolute;left:30%;right:30%;bottom:3px;height:3px;border-radius:3px;background:var(--neon);box-shadow:0 0 10px var(--neon),0 0 18px var(--neon-g);opacity:0;transform:scaleX(.2);transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1)}
+nav.bottom a.activo::after{opacity:1;transform:scaleX(1)}
+
+/* --- 2. Pestañas Asistencia / Trabajos --- */
+.tabs{background:var(--vidrio);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--vidrio-b);border-radius:16px;padding:5px;gap:6px}
+.tabs a{position:relative;border-radius:12px;transition:color .35s cubic-bezier(.2,.8,.2,1),background .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.tabs a:hover{color:#0a7fae;background:var(--neon-f);text-shadow:0 0 8px var(--neon-g)}
+.tabs a.activo{color:#035e8c;background:linear-gradient(180deg,rgba(0,184,230,.20),rgba(0,120,255,.08));box-shadow:0 0 0 1px rgba(0,184,230,.55),0 0 16px var(--neon-g),inset 0 0 10px rgba(0,184,230,.15)}
+.tabs a::after{content:"";position:absolute;left:24%;right:24%;bottom:3px;height:3px;border-radius:3px;background:var(--neon);box-shadow:0 0 10px var(--neon);opacity:0;transform:scaleX(.2);transition:opacity .35s,transform .35s cubic-bezier(.2,.8,.2,1)}
+.tabs a.activo::after{opacity:1;transform:scaleX(1)}
+
+/* --- 3. Pestañas de materias (Tecnología, Artes, Tutoría) --- */
+.mats a{background:var(--vidrio);border:1px solid var(--vidrio-b);transition:all .35s cubic-bezier(.2,.8,.2,1)}
+.mats a:hover{color:#0a7fae;border-color:var(--neon);box-shadow:0 0 10px var(--neon-g)}
+.mats a.activo.mat-TEC{box-shadow:0 0 0 1px #3fb7ff,0 0 16px rgba(63,183,255,.55)}
+.mats a.activo.mat-ART{box-shadow:0 0 0 1px #ff7ac8,0 0 16px rgba(255,94,196,.5)}
+.mats a.activo.mat-TUT{box-shadow:0 0 0 1px #4ade80,0 0 16px rgba(74,222,128,.5)}
+@media (prefers-reduced-motion:reduce){nav.bottom a,nav.bottom a span,nav.bottom a::after,.tabs a,.tabs a::after,.mats a{transition:none}}
+
+/* --- 4. MODO OSCURO: se activa solo cuando el teléfono o la compu están en modo noche --- */
+@media screen and (prefers-color-scheme:dark){
+:root{color-scheme:dark;
+ --azul:#3b8fe6;--fondo:#070d1a;--borde:#24344f;--texto:#e6eefb;--tenue:#93a4bd;
+ --verde:#3fcf75;--verde-f:#0e2a1a;--rojo:#ff6b5e;--rojo-f:#3a1515;--gris:#9aa7b8;--gris-f:#1c2638;
+ --ambar:#f0b429;--ambar-f:#33270b;--sup:#101a2e;--sup2:#0b1424;
+ --neon:#00e5ff;--neon-f:rgba(0,229,255,.12);--neon-g:rgba(0,229,255,.4);--vidrio:rgba(14,24,44,.72);--vidrio-b:rgba(120,200,255,.18)}
+body{background:radial-gradient(900px 500px at 100% -10%,rgba(11,74,122,.45),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(58,31,122,.35),transparent 60%),#070d1a fixed}
+.top{background:rgba(8,15,30,.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--vidrio-b)}
+nav.bottom a:hover,.tabs a:hover,.mats a:hover{color:#bfe9ff}
+nav.bottom a.activo,.tabs a.activo{color:#e9fdff;text-shadow:0 0 10px rgba(0,229,255,.8)}
+.tabs a.activo{background:linear-gradient(180deg,rgba(0,229,255,.22),rgba(0,140,255,.10))}
+/* superficies que eran blancas */
+.card,.alumno,table.t,.conf,.lista-act a.act,.h-ahora,.h-lista li,label.chk,.dias label,.h-dias button,.grupo-btn,.esc-btn,.b-est,.b-inc,.chip span,ul.incs li.inc a,.seg button,.pend,.pend-f,.pn-ck,.pill.off,.pill.local,.contador.p,.btn,.b-est.wN.auto[aria-pressed=true]{background:var(--sup)}
+.b-est.A[aria-pressed=true]{background:var(--verde);color:#04210f}
+.b-est.F[aria-pressed=true],.b-est.wN[aria-pressed=true]{background:var(--rojo);color:#2a0705}
+.b-est.wT[aria-pressed=true]{background:var(--verde);color:#04210f}
+.b-est.wA[aria-pressed=true]{background:var(--ambar);color:#2a1d02}
+.b-est.wN.auto[aria-pressed=true]{color:var(--rojo)}
+.btn{color:var(--texto)}
+.btn.primary{background:var(--azul);border-color:var(--azul);color:#fff}
+.btn.danger{color:var(--rojo)}
+input[type=text],input[type=date],input[type=search],input[type=url],input[type=password],input[type=time],input[type=number],select,textarea{background:var(--sup2);color:var(--texto);border-color:var(--borde)}
+dialog{background:var(--sup);color:var(--texto);border:1px solid var(--vidrio-b)}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+table.t th{background:#16243d}
+code.blk{background:var(--sup2);color:var(--texto)}
+.lista-simple li{border-bottom-color:var(--borde)}
+.aviso{border-color:#8a6a12;color:#ffe3a3}
+.error{border-color:#8f2b24;color:#ffc7c0}
+.ok-box{border-color:#1f6b3a;color:#b8f5cc}
+.bloqueo{background:var(--sup)}
+.ev-dia{background:#0e1729}
+.alumno.falto{background:#2a1416}
+.h-otra{background:#33270b;border-color:#8a6a12}
+.h-et,.h-esc{color:#b48cff}
+.h-ahora{border-color:#7c4dff}
+.h-dias button.sel{background:#7c4dff;border-color:#7c4dff}
+.h-dias button.hoy:not(.sel){border-color:#b48cff;color:#b48cff}
+.h-lista li.actual{outline-color:#b48cff}
+.h-lista li.actual .h-t b::after{color:#b48cff}
+.h-lista li.h-TEC .h-c{color:#7cc0ff}.h-lista li.h-ART .h-c{color:#ff9d6b}.h-lista li.h-TUT .h-c{color:#5fd08a}
+.sub-mat.mat-TEC{background:#0f2a47;color:#9cc9ff}.sub-mat.mat-ART{background:#3a1c0c;color:#ffb48a}.sub-mat.mat-TUT{background:#0e2a1a;color:#86e5a8}
+.cab-lista h2,.grupo-btn strong{color:#7cc0ff}
+.esc-202 .esc-num,.esc-202 strong{color:#7cc0ff}.esc-184 .esc-num,.esc-184 strong{color:#4fd6c6}
+.chip input:checked+span{background:rgba(0,229,255,.15);border-color:var(--neon);color:#d8fbff}
+.b-inc.con{background:#3a1d26;border-color:#ff7a95}
+.b-inc b{color:#ff9fb0}
+.inc-ed h3.sec{background:#3a1d26;color:#ff9fb0}
+.cum-t{background:#1c2638}
+.pn .tg{background:#1c2638;color:#aab7c9}
+.pn .tg.g{background:#0f2a47;color:#9cc9ff}
+.pn .tg.i{background:#33270b;color:#f0b429}
+.pn.urg{background:#3a1515}
+.pend-grupo .pg{background:#33270b;border-color:#b7791f}
+.pend-grupo .pg small{color:#f0b429}
+.pend-grupo .pg.urg{background:#3a1515;border-color:#ff6b5e}
+.pend-grupo .pg.urg small{color:#ff9d93}
+.copiar,.filtro-aviso{background:#0f2a47}
+.ico small{color:var(--texto)}
+.seg button.on{background:var(--azul);color:#fff}
+.barra-esc .btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)}
+}
