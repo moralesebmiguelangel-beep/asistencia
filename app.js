@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '3.0.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -289,6 +289,7 @@ function pintarBarraEscuela(r) {
 function render() {
   const r = ruta();
   S.vistaActual = r.vista;
+  if (r.vista !== '' && r.vista !== 'inicio') document.body.classList.remove('alerta-pend');
   // Las vistas de un grupo fijan la escuela de ese grupo
   if (['lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista) && r.args[0] && grupo(r.args[0])) fijarEscuela(escDe(r.args[0]));
   if (r.vista === 'e' && r.args[0]) fijarEscuela(r.args[0]);
@@ -419,6 +420,134 @@ function mikeRevisarPendientes(clave, pend, total) {
   if (ant > 0 && pend === 0 && total > 0) mikeFestejo('¡Lista completa!');
 }
 
+/* ---------------- Mis pendientes (v3.0) ---------------- */
+function pendientesTodos() { return vivos('n').map(i => i.d); }
+function pendEsc(d) { return d.g ? escDe(d.g) : (d.esc || '202'); }
+function pendUrgente(d) { if (d.hecho) return false; const f = hoy(); return d.f < f || (d.f === f && bloqueoNatural(f, pendEsc(d))); }
+function pendAbiertos() {
+  return pendientesTodos().filter(d => !d.hecho).sort((a, b) => (pendUrgente(b) - pendUrgente(a)) || (a.f || '9').localeCompare(b.f || '9') || (b.imp ? 1 : 0) - (a.imp ? 1 : 0) || String(a.creado).localeCompare(String(b.creado)));
+}
+function pendUrgentesHoy() { return pendientesTodos().filter(pendUrgente); }
+function pendDelGrupo(gid, m) { return pendientesTodos().filter(d => !d.hecho && d.g === gid && (!d.m || !m || d.m === m) && d.f <= sumarDias(hoy(), 14)); }
+function proxClase(gid, m) {
+  const ahora = new Date(), f0 = hoy(), mm = ahora.getHours() * 60 + ahora.getMinutes(), dias = diasDe(gid, m), sc = sinClaseSet();
+  for (let i = 0; i < 60; i++) {
+    const f = sumarDias(f0, i), dw = aFecha(f).getDay();
+    if (!dias.includes(dw) || sc.has(f)) continue;
+    if (i === 0 && !sesionesDelDia(dw).some(x => x.c.g === gid && x.c.m === m && aMin(x.ini) > mm)) continue;
+    return f;
+  }
+  return sumarDias(f0, 1);
+}
+function etiquetaFecha(d) {
+  const f = hoy();
+  if (d.hecho) return 'Hecho';
+  if (d.f < f) return `Atrasado · ${fmtCorta(d.f)}`;
+  if (d.f === f) return 'Para hoy';
+  if (d.f === sumarDias(f, 1)) return 'Mañana';
+  return fmtCorta(d.f);
+}
+function fmtCorta(s) { const d = aFecha(s); return `${DIAS[d.getDay()].slice(0, 3).toLowerCase()} ${d.getDate()} ${MESES[d.getMonth()].slice(0, 3).toLowerCase()}`; }
+function htmlPendiente(d) {
+  const urg = pendUrgente(d), g = d.g && grupo(d.g);
+  return `<div class="pn${urg ? ' urg' : ''}${d.hecho ? ' hecho' : ''}">
+    <button type="button" class="pn-ck" data-acc="pend-ok" data-id="${h(d.id)}" aria-label="${d.hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">${d.hecho ? '✓' : ''}</button>
+    <button type="button" class="pn-t" data-acc="pend-ed" data-id="${h(d.id)}"><span>${h(d.txt)}</span><span class="pn-tags">${urg ? '<i class="tg u">Urgente</i>' : d.imp && !d.hecho ? '<i class="tg i">Importante</i>' : ''}${g ? `<i class="tg g">${h(nombreGrupoH(d.g))}${d.m ? ' · ' + h(nombreMateria(d.m, d.g)) : ''}</i>` : '<i class="tg">General</i>'}<i class="tg">${h(etiquetaFecha(d))}</i></span></button></div>`;
+}
+function htmlCardPendientes() {
+  const abiertos = pendAbiertos(), urg = abiertos.filter(pendUrgente);
+  const hechosHoy = pendientesTodos().filter(d => d.hecho && d.hechoF === hoy());
+  const ver = S.verTodosPend ? abiertos : abiertos.slice(0, 6);
+  const fin = finJornada('202').replace(/^(\d+):/, (x, hh) => (Number(hh) > 12 ? Number(hh) - 12 : Number(hh)) + ':');
+  return `<div class="card dash-c mis-pend" id="mis-pend">
+    <div class="dash-ct"><b class="mp-tit">Mis pendientes</b><button type="button" class="btn primary small" data-acc="pend-add">＋ Agregar</button></div>
+    ${urg.length && !S.alertaVista ? `<div class="mp-alerta"><span class="camp">🔔</span><span><span>¡Tienes <b>${urg.length}</b> pendiente(s) de hoy sin hacer!</span><small>Ya terminó tu jornada${urg.every(d => pendEsc(d) === '202') ? ` (${fin})` : ''}</small></span><button type="button" class="btn small" data-acc="pend-visto">Ya lo vi</button></div>` : ''}
+    ${ver.map(htmlPendiente).join('') || '<p class="tenue mp-vacio">No tienes pendientes. Toca «＋ Agregar» para anotar uno.</p>'}
+    ${abiertos.length > 6 ? `<button type="button" class="btn small" data-acc="pend-todos">${S.verTodosPend ? 'Ver menos' : `Ver los ${abiertos.length}`}</button>` : ''}
+    ${hechosHoy.map(htmlPendiente).join('')}
+  </div>`;
+}
+function opcionesPara() {
+  const ops = [['', '', 'General']];
+  escuelas().forEach(e => gruposEsc(e.id).forEach(g => materiasDe(g.id).forEach(m => ops.push([g.id, m, `${g.nombre}${materiasDe(g.id).length > 1 || e.id !== '202' ? ' · ' + nombreMateria(m, g.id).replace(/ (I|II|III)$/, '') : ''}${escuelasEnUso().length > 1 ? ` (${e.corto.replace('EST ', '')})` : ''}`]))));
+  return ops;
+}
+async function editarPendiente(id, def = {}) {
+  const d0 = id ? pendientesTodos().find(x => x.id === id) : null;
+  const d = d0 || { txt: '', g: def.g || '', m: def.m || '', f: hoy(), imp: false };
+  const ops = opcionesPara(), clave = (d.g || '') + '|' + (d.m || '');
+  const cuando = d0 ? 'fecha' : 'hoy';
+  const r = await dialogo({
+    titulo: d0 ? 'Editar pendiente' : 'Nuevo pendiente', ok: 'Guardar',
+    html: `<label class="campo"><span>¿Qué tienes que hacer?</span><textarea name="txt" rows="2" placeholder="Ej. Hacer canción con los niños en el teclado">${h(d.txt)}</textarea></label>
+      <p class="mini-tit">¿Para quién?</p><div class="chips">${ops.map(([g, m, t]) => `<label class="chip"><input type="radio" name="para" value="${h(g + '|' + m)}"${g + '|' + m === clave ? ' checked' : ''}><span>${h(t)}</span></label>`).join('')}</div>
+      <p class="mini-tit">¿Para cuándo?</p><div class="chips">
+        <label class="chip"><input type="radio" name="cuando" value="hoy"${cuando === 'hoy' ? ' checked' : ''}><span>Hoy</span></label>
+        <label class="chip"><input type="radio" name="cuando" value="man"><span>Mañana</span></label>
+        <label class="chip"><input type="radio" name="cuando" value="prox"><span>Próxima clase del grupo</span></label>
+        <label class="chip"><input type="radio" name="cuando" value="fecha"${cuando === 'fecha' ? ' checked' : ''}><span>Elegir fecha</span></label></div>
+      <label class="campo"><span>Fecha</span><input type="date" name="f" value="${h(d.f || hoy())}"></label>
+      <div class="chips"><label class="chip"><input type="checkbox" name="imp"${d.imp ? ' checked' : ''}><span>⭐ Importante</span></label></div>
+      ${d0 ? `<p><button type="button" class="btn danger small" id="pn-borrar">Eliminar pendiente</button></p>` : ''}
+      <p class="tenue" id="pn-aviso"></p>`,
+    alAbrir: cuerpo => {
+      const fIn = cuerpo.querySelector('[name=f]');
+      const calc = () => {
+        const c = (cuerpo.querySelector('[name=cuando]:checked') || {}).value, [g, m] = (cuerpo.querySelector('[name=para]:checked') || { value: '|' }).value.split('|');
+        const av = cuerpo.querySelector('#pn-aviso');
+        if (c === 'hoy') fIn.value = hoy(); else if (c === 'man') fIn.value = sumarDias(hoy(), 1);
+        else if (c === 'prox') { if (g) { fIn.value = proxClase(g, m); av.textContent = `Próxima clase: ${fmtLargo(fIn.value)}.`; return; } av.textContent = 'Elige un grupo para calcular su próxima clase.'; return; }
+        av.textContent = '';
+      };
+      cuerpo.querySelectorAll('[name=cuando],[name=para]').forEach(x => x.addEventListener('change', calc));
+      fIn.addEventListener('change', () => { const r = cuerpo.querySelector('[name=cuando][value=fecha]'); if (r) r.checked = true; });
+      const bb = cuerpo.querySelector('#pn-borrar');
+      if (bb) bb.onclick = async () => { if (await confirmar('Eliminar pendiente', '¿Eliminar este pendiente?', 'Eliminar')) { await guardar([{ t: 'n', id: d0.id, d: d0, del: true }]); toast('Pendiente eliminado.'); render(); } };
+      setTimeout(() => cuerpo.querySelector('[name=txt]').focus(), 50);
+    },
+  });
+  if (!r) return;
+  const txt = r.querySelector('[name=txt]').value.trim();
+  if (!txt) { toast('No se guardó: escribe qué tienes que hacer.'); return; }
+  const [g, m] = (r.querySelector('[name=para]:checked') || { value: '|' }).value.split('|');
+  const nuevo = { ...d, id: d0 ? d0.id : 'n' + Date.now().toString(36) + aleatorio(4), txt, g, m, esc: g ? escDe(g) : (escActual() || '202'), f: r.querySelector('[name=f]').value || hoy(), imp: r.querySelector('[name=imp]').checked, creado: d.creado || new Date().toISOString() };
+  await guardar([{ t: 'n', id: nuevo.id, d: nuevo }]);
+  toast(d0 ? 'Pendiente actualizado.' : `Pendiente guardado · ${etiquetaFecha(nuevo).toLowerCase()}.`);
+  revisarAlerta(false); render();
+}
+async function marcarPendiente(id) {
+  const d = pendientesTodos().find(x => x.id === id); if (!d) return;
+  const n = { ...d, hecho: !d.hecho, hechoF: d.hecho ? null : hoy() };
+  await guardar([{ t: 'n', id, d: n }]);
+  if (n.hecho) { const quedan = pendUrgentesHoy().length; mikeFestejo(quedan ? '¡Uno menos!' : '¡Todo listo!'); }
+  revisarAlerta(false); render();
+}
+async function manejarPendiente(acc, b) {
+  if (acc === 'pend-add') { editarPendiente(null, { g: b.dataset.g || '', m: b.dataset.m || '' }); return true; }
+  if (acc === 'pend-ok') { marcarPendiente(b.dataset.id); return true; }
+  if (acc === 'pend-ed') { editarPendiente(b.dataset.id); return true; }
+  if (acc === 'pend-visto') { S.alertaVista = true; revisarAlerta(false); render(); return true; }
+  if (acc === 'pend-todos') { S.verTodosPend = !S.verTodosPend; render(); return true; }
+  return false;
+}
+function htmlPendGrupo(gid, m) {
+  const ps = pendDelGrupo(gid, m);
+  return `<div class="pend-grupo">${ps.map(d => `<div class="pg${pendUrgente(d) ? ' urg' : ''}"><span>📌 <b>${h(d.txt)}</b><small>${h(etiquetaFecha(d))}</small></span><button type="button" class="btn small" data-acc="pend-ok" data-id="${h(d.id)}">Hecho</button></div>`).join('')}
+    <button type="button" class="pg-add" data-acc="pend-add" data-g="${h(gid)}" data-m="${h(m)}">＋ Pendiente para este grupo</button></div>`;
+}
+/* -- Alerta roja y sonido -- */
+function alarmaS() { if (!audioCtx(false)) return; [0, 0.5].forEach(b => [[988, 0], [784, 0.14], [988, 0.28]].forEach(([f, c]) => { notaS(f, 0.16, 0.12, 'triangle', b + c); notaS(f * 2, 0.08, 0.03, 'sine', b + c); })); }
+function revisarAlerta(conSonido) {
+  const urg = pendUrgentesHoy(), activa = urg.length > 0 && !S.alertaVista;
+  document.body.classList.toggle('alerta-pend', activa && (S.vistaActual === '' || S.vistaActual === 'inicio'));
+  if (!activa) { S.alertaSono = false; return; }
+  if (!S.alertaSono || conSonido) {
+    if (audioCtx(false)) { S.alertaSono = true; alarmaS(); setTimeout(() => { if ($('#mike')) { mikeEstado('ladrando', 1600, '¡Tienes pendientes!'); ladridoS(); } }, 900); }
+  }
+  if ($('#mike') && MK.estado !== 'ladrando' && Date.now() > MK.hasta) mikeEstado('aburrido', 3800, '¡Pendientes!');
+}
+setInterval(() => { if (document.visibilityState === 'visible') revisarAlerta(false); }, 60000);
+
 /* ---------------- Inicio moderno (v2.7) ---------------- */
 function partesDocente() {
   const w = docenteBit().trim().split(/\s+/);
@@ -520,6 +649,7 @@ function vistaInicio(v) {
   const escs = escuelas().filter(e => gruposEsc(e.id).length);
   const escSt = S.escStats && escs.some(e => e.id === S.escStats) ? S.escStats : (escActual() && escs.some(e => e.id === escActual()) ? escActual() : (escs[0] || {}).id || '202');
   const pd = partesDocente(), vac = textoVacaciones(f);
+  const pendArriba = pendUrgentesHoy().length > 0;
   // accesos
   const escA = escActual() || (foco ? foco.esc : '202');
   const ult = S.meta['ultimoGrupo_' + escA];
@@ -556,7 +686,9 @@ function vistaInicio(v) {
       <h2 class="dash-h">${h(saludoHora())}, ${h(pd.nombre)}</h2>
       ${tarjetaHero(ahora)}
     </div>
+    ${pendArriba ? htmlCardPendientes() : ''}
     <div class="icos">${iconos}</div>
+    ${pendArriba ? '' : htmlCardPendientes()}
     <div class="card dash-c">
       <div class="dash-ct"><div><small>Asistencia de la semana</small><b class="big">${st.total == null ? '—' : st.total + '%'}</b></div>
         <div class="dash-cr">${selEsc}${dif == null ? '' : `<span class="chip-d ${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲ +' : '▼ '}${dif}% vs. semana pasada</span>`}</div></div>
@@ -582,6 +714,7 @@ function vistaInicio(v) {
   </div>`;
   v.onclick = async ev => {
     const b = ev.target.closest('[data-acc]'); if (!b) return;
+    if (await manejarPendiente(b.dataset.acc, b)) return;
     if (b.dataset.acc === 'esc-st') { S.escStats = b.dataset.esc; render(); }
     else if (b.dataset.acc === 'whatsapp') { ev.preventDefault(); location.href = 'whatsapp://'; }
     else if (b.dataset.acc === 'riesgo') {
@@ -590,6 +723,7 @@ function vistaInicio(v) {
         html: `<p class="tenue">3 o más faltas en los últimos 30 días, o 3 o más «No hizo nada» en sus últimas 5 actividades diarias.</p><ul class="riesgo">${riesgo.map(x => `<li><a href="#/trabajos/${encodeURIComponent(x.s.g)}"><b>${h(nombreCompleto(x.s))}</b> <span class="tenue">${h(nombreGrupoH(x.s.g))}</span><small>${h(x.motivos.join(' · '))}</small></a></li>`).join('')}</ul>` });
     }
   };
+  revisarAlerta(false);
 }
 setInterval(() => { if (S.vistaActual === '' || S.vistaActual === 'inicio') { if (!document.querySelector('dialog[open]') && document.visibilityState === 'visible') render(); } }, 30000);
 
@@ -606,7 +740,7 @@ function mostrarBienvenida() {
   requestAnimationFrame(() => sp.classList.add('on'));
   let corriendo = false, cerrado = false, nLetra = 0;
   const esp = ms => new Promise(r => setTimeout(r, ms));
-  const cerrar = () => { if (cerrado) return; cerrado = true; sp.classList.add('fuera'); setTimeout(() => sp.remove(), 400); };
+  const cerrar = () => { if (cerrado) return; cerrado = true; sp.classList.add('fuera'); setTimeout(() => { sp.remove(); revisarAlerta(true); }, 400); };
   const escribe = async (el, t, vel) => { for (const ch of t) { if (cerrado) return; el.textContent += ch; if (ch !== ' ') marimba(PENTA[nLetra++ % PENTA.length], 0, 0.07); await esp(vel); } };
   const correr = async () => {
     if (corriendo) { cerrar(); return; }
@@ -684,6 +818,7 @@ function vistaLista(v, gid, mArg) {
   <div class="tenue">${h(fmtLargo(f))}${f === hoy() ? ' (hoy)' : ''}${clase ? '' : ` · <b>${motivo ? h(motivo) : `No hay ${h(nm)} con este grupo este día`}</b>; puedes registrar igualmente.`}</div>
   <div class="contadores" id="contadores"></div>
   <div id="copiar-asis"></div>
+  ${htmlPendGrupo(gid, m)}
   ${avisoBloqueo(gid, f, m)}
   <div class="herr">
     <input type="search" id="buscar" placeholder="Buscar alumno…" value="${h(S.busqueda)}" aria-label="Buscar por nombre">
@@ -701,6 +836,7 @@ function vistaLista(v, gid, mArg) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (await manejarPendiente(acc, b)) return;
     if (acc === 'inc') { abrirIncidencia(b.dataset.s, S.fechaLista, m); return; }
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaLista = diaDeClaseVecino(gid, S.fechaLista, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
@@ -1383,6 +1519,7 @@ function vistaTrabajos(v, gid, mArg) {
       <label class="campo" style="flex:1;min-width:200px"><span>Actividad de este día (opcional)</span><input type="text" id="act-nombre" maxlength="120" value="${h(a.nombre)}" placeholder="Ej. Portada de la revista"></label>
     </div>
   </div>
+  ${htmlPendGrupo(gid, m)}
   <div class="contadores c4" id="contadores"></div>
   <div class="herr">
     <input type="search" id="buscar" placeholder="Buscar alumno…" value="${h(S.busqueda)}" aria-label="Buscar por nombre">
@@ -1421,6 +1558,7 @@ function vistaTrabajos(v, gid, mArg) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (await manejarPendiente(acc, b)) return;
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaTrab = diaDeClaseVecino(gid, S.fechaTrab, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'wT' || acc === 'wA' || acc === 'wN') marcarTrabDia(gid, m, f, [b.dataset.s], acc.slice(1));
@@ -1472,6 +1610,7 @@ function vistaTrabajo(v, gid, aid) {
   <div class="card"><h2 style="margin-bottom:.2rem">${h(nombreAct(a))}${materiasDe(gid).length > 1 ? ` <span class="sub-mat mat-${matDe(a)}">${h(nombreMateria(matDe(a), gid))}</span>` : ''}</h2>
     <p style="margin:.2rem 0 .6rem">Entrega: <b>${h(fmtLargo(a.entrega))}</b>${venc ? ' · <b>fecha vencida</b>' : ''}</p>
     <div class="fila"><button class="btn small" data-acc="editar">Editar nombre o fecha</button><button class="btn small danger" data-acc="borrar">Eliminar actividad</button></div></div>
+  ${htmlPendGrupo(gid, a.m || 'TEC')}
   <div class="contadores c4" id="contadores"></div>
   <div class="herr">
     <input type="search" id="buscar" placeholder="Buscar alumno…" value="${h(S.busqueda)}" aria-label="Buscar por nombre">
@@ -1486,6 +1625,7 @@ function vistaTrabajo(v, gid, aid) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (await manejarPendiente(acc, b)) return;
     if (acc === 'wT' || acc === 'wA' || acc === 'wN') marcarTrab(aid, b.dataset.s, acc.slice(1));
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
     else if (acc === 'editar') { if (await dialogoActividad(gid, actividad(aid))) render(); }
@@ -2186,6 +2326,7 @@ function describir(k, val) {
   if (k.startsWith('g:')) return `${d.nombre} · días: ${(d.dias || []).map(x => DIAS[x].slice(0, 3)).join(', ') || 'ninguno'}`;
   if (k.startsWith('w:')) return TRAB_TXT[d.e || ''];
   if (k.startsWith('a:')) return `${d.nombre} · entrega ${fmtF(d.entrega)}`;
+  if (k.startsWith('n:')) return `${d.txt || ''}${d.hecho ? ' · hecho' : ''} · ${fmtF(d.f)}`;
   if (k.startsWith('o:')) return `Folio ${folioTxt(d.folio)} · ${tiposTxt(d) || 'sin tipo'}${incCompleta(d) ? ' · redactada' : ''}`;
   if (k.startsWith('p:')) return val.del || !(val.d && val.d.img) ? 'Sin foto' : 'Con foto';
   if (/^c:horario/.test(k)) return `${Object.keys(d.clases || {}).length} clases por semana`;
@@ -2195,6 +2336,7 @@ function tituloConflicto(c) {
   const d = (c.local && c.local.d) || (c.remote && c.remote.d) || {};
   if (c.k.startsWith('r:')) { const s = alumno(d.s); const g = grupo(d.g); return `${g ? nombreGrupoL(d.g) + ' · ' : ''}${nombreMateria(matDe(d), d.g)} · ${s ? nombreCompleto(s) : d.s} · ${fmtLargo(d.f)}`; }
   if (/^c:horario/.test(c.k)) return 'Horario de clases';
+  if (c.k.startsWith('n:')) return `Pendiente: ${d.txt || ''}`;
   if (c.k.startsWith('o:')) { const s = alumno(d.s); return `Incidencia folio ${folioTxt(d.folio)} · ${s ? nombreCompleto(s) : ''} · ${fmtF(d.f)}`; }
   if (c.k.startsWith('p:')) { const s = alumno(c.k.slice(2)); return 'Foto de ' + (s ? nombreCompleto(s) : 'alumno'); }
   if (c.k.startsWith('s:')) return 'Datos del alumno ' + nombreCompleto(d);
@@ -2515,7 +2657,7 @@ async function iniciar() {
   window.addEventListener('online', () => { pintarEstado(); sincronizar(false); });
   window.addEventListener('offline', pintarEstado);
   let ocultaDesde = 0;
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ocultaDesde = Date.now(); else if (ocultaDesde && Date.now() - ocultaDesde > 30 * 60000) { ocultaDesde = 0; mostrarBienvenida(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') ocultaDesde = Date.now(); else if (ocultaDesde && Date.now() - ocultaDesde > 30 * 60000) { ocultaDesde = 0; S.alertaVista = false; S.alertaSono = false; mostrarBienvenida(); } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.fechaLista < hoy() && S.vistaActual !== 'lista') S.fechaLista = hoy(); if (S.fechaTrab && S.fechaTrab < hoy() && S.vistaActual !== 'trabajos') S.fechaTrab = hoy(); sincronizar(false); } });
   document.addEventListener('focusout', () => { setTimeout(() => { if (S.pendienteRender && !(document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName))) { S.pendienteRender = false; refrescarSiConviene(); } }, 200); });
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(false); }, 90000);
