@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '3.0.1';
+const APP_VERSION = '3.0.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -293,8 +293,8 @@ function render() {
   // Las vistas de un grupo fijan la escuela de ese grupo
   if (['lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista) && r.args[0] && grupo(r.args[0])) fijarEscuela(escDe(r.args[0]));
   if (r.vista === 'e' && r.args[0]) fijarEscuela(r.args[0]);
-  const ng = $('nav a[data-nav=grupos]'); if (ng) ng.href = '#/e/' + (escActual() || '202');
-  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'inicio' && ['', 'inicio'].includes(r.vista)) || (a.dataset.nav === 'grupos' && ['e', 'grupos', 'lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'bitacora' && r.vista === 'inc')));
+  const ng = $('nav a[data-nav=grupos]'); if (ng) ng.href = escActual() ? '#/e/' + escActual() : '#/';
+  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'grupos' && ['', 'e', 'grupos', 'inicio'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'grupo', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'lista' && ['trabajos', 'trabajo'].includes(r.vista)) || (a.dataset.nav === 'bitacora' && r.vista === 'inc')));
   pintarBarraEscuela(r);
   const v = $('#vista');
   v.onclick = null;
