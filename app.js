@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.2.1';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -2754,6 +2754,28 @@ function exportarRegistrosCSV() {
 /* ---------------- Vista: Configuración ---------------- */
 function vistaConfig(v) {
   vistaConfigBase(v);
+  const ba = $('#btn-buscar-act'), br = $('#btn-reparar');
+  if (ba) ba.onclick = async () => {
+    if (!('serviceWorker' in navigator)) { toast('Este navegador no permite actualizar así.'); return; }
+    ba.disabled = true; ba.textContent = '🔄 Buscando…';
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) { location.reload(); return; }
+      await reg.update();
+      const espera = w => new Promise(r => { if (!w || w.state === 'installed') return r(); w.addEventListener('statechange', () => { if (w.state === 'installed' || w.state === 'redundant') r(); }); setTimeout(r, 20000); });
+      await espera(reg.installing);
+      if (reg.waiting) { toast('Hay una versión nueva. Actualizando…'); reg.waiting.postMessage('activar'); setTimeout(() => location.reload(), 2500); }
+      else { toast(`Ya tienes la versión más reciente (${APP_VERSION}).`); ba.disabled = false; ba.textContent = '🔄 Buscar actualización'; }
+    } catch (e) { toast('No se pudo revisar (¿hay internet?).'); ba.disabled = false; ba.textContent = '🔄 Buscar actualización'; }
+  };
+  if (br) br.onclick = async () => {
+    if (!await confirmar('Reparar app', 'Se volverá a descargar la aplicación. Tus datos NO se borran. Necesitas internet. ¿Continuar?', 'Reparar', false)) return;
+    try {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      for (const k of await caches.keys()) await caches.delete(k);
+    } catch { }
+    location.reload();
+  };
   v.insertAdjacentHTML('afterbegin', `<div class="card" id="cfg-mike"><h2>🐶 Mike</h2>
     <label class="interruptor"><input type="checkbox" id="mk-ver"${S.meta.mikeOculto ? '' : ' checked'}> Mostrar a Mike en la app</label>
     <label class="interruptor"><input type="checkbox" id="mk-son"${S.meta.mikeMudo ? '' : ' checked'}> Sonidos (ladrido y festejo)</label>
@@ -2814,6 +2836,8 @@ function vistaConfigBase(v) {
   </div>
   <div class="card"><h2>Este dispositivo</h2>
     <p class="tenue">Versión ${APP_VERSION} · ID del dispositivo: ${h(S.meta.deviceId)} · <span id="almac"></span></p>
+    <div class="fila"><button type="button" class="btn" id="btn-buscar-act">🔄 Buscar actualización</button><button type="button" class="btn" id="btn-reparar">🛠️ Reparar app</button></div>
+    <p class="tenue">«Reparar app» borra solo la copia guardada de la aplicación y la vuelve a descargar. <b>No borra</b> tus alumnos, listas, trabajos, bitácora, pendientes ni fotos.</p>
   </div>`;
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { const p = $('#almac'); if (p) p.textContent = `espacio usado: ${(e.usage / 1048576).toFixed(1)} MB`; }).catch(() => {});
   if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(p => { const el = $('#almac'); if (el) el.textContent += p ? ' · almacenamiento persistente' : ''; }).catch(() => {});
