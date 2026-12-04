@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '3.0.2';
+const APP_VERSION = '3.2.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -294,7 +294,7 @@ function render() {
   if (['lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista) && r.args[0] && grupo(r.args[0])) fijarEscuela(escDe(r.args[0]));
   if (r.vista === 'e' && r.args[0]) fijarEscuela(r.args[0]);
   const ng = $('nav a[data-nav=grupos]'); if (ng) ng.href = '#/e/' + (escActual() || '202');
-  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'inicio' && ['', 'inicio'].includes(r.vista)) || (a.dataset.nav === 'grupos' && ['e', 'grupos', 'lista', 'trabajos', 'trabajo', 'grupo'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'bitacora' && r.vista === 'inc')));
+  $$('nav.bottom a').forEach(a => a.classList.toggle('activo', (a.dataset.nav === 'inicio' && ['', 'inicio'].includes(r.vista)) || (a.dataset.nav === 'grupos' && ['e', 'grupos', 'lista', 'trabajos', 'trabajo', 'grupo', 'alumno', 'evidencias'].includes(r.vista)) || a.dataset.nav === r.vista || (a.dataset.nav === 'config' && ['importar', 'conflictos'].includes(r.vista)) || (a.dataset.nav === 'bitacora' && r.vista === 'inc')));
   pintarBarraEscuela(r);
   const v = $('#vista');
   v.onclick = null;
@@ -313,6 +313,8 @@ function render() {
       case 'conflictos': vistaConflictos(v); break;
       case 'horario': vistaHorario(v); break;
       case 'bitacora': vistaBitacora(v); break;
+      case 'alumno': vistaAlumno(v, r.args[0]); break;
+      case 'evidencias': vistaEvidencias(v, r.args[0], r.args[1]); break;
       case 'inc': vistaIncidencia(v, r.args[0]); break;
       default: vistaInicio(v);
     }
@@ -420,6 +422,207 @@ function mikeRevisarPendientes(clave, pend, total) {
   if (ant > 0 && pend === 0 && total > 0) mikeFestejo('¡Lista completa!');
 }
 
+/* ---------------- Perfil del alumno (v3.2) ---------------- */
+function rangoPerfil(per) {
+  const f = hoy();
+  if (per === 'semana') { const [a] = rangoSemana(f); return [a, f, 'Esta semana']; }
+  if (per === 'ciclo') return [config().inicio || '2026-08-01', f, 'Todo el ciclo'];
+  return [f.slice(0, 8) + '01', f, MESES[aFecha(f).getMonth()]];
+}
+function datosPerfil(s, ini, fin) {
+  const r = { A: 0, F: 0, porMat: {}, faltas: [], T: 0, AV: 0, N: 0, nTrab: 0 };
+  const mat = m => r.porMat[m] || (r.porMat[m] = { A: 0, F: 0, pts: 0, n: 0 });
+  for (const it of S.items.values()) {
+    if (it.t !== 'r' || it.del || !it.d || it.d.s !== s.id || it.d.f < ini || it.d.f > fin) continue;
+    const m = it.d.m || 'TEC', e = it.d.e;
+    if (e === 'A') { r.A++; mat(m).A++; } else if (e === 'F') { r.F++; mat(m).F++; r.faltas.push({ f: it.d.f, m }); }
+  }
+  vivos('a').map(i => i.d).filter(a => a.g === s.g && a.entrega >= ini && a.entrega <= fin && activoEn(s, a.entrega)).forEach(a => {
+    const e = estTrabEf(a, s.id).e; if (!e) return;
+    const x = mat(matDe(a)); x.n++; r.nTrab++;
+    if (e === 'T') { r.T++; x.pts += 1; } else if (e === 'A') { r.AV++; x.pts += 0.5; } else r.N++;
+  });
+  r.faltas.sort((a, b) => b.f.localeCompare(a.f));
+  r.pctAsis = r.A + r.F ? Math.round(100 * r.A / (r.A + r.F)) : null;
+  r.cumpl = r.nTrab ? Math.round(100 * (r.T + r.AV / 2) / r.nTrab) : null;
+  return r;
+}
+function vistaAlumno(v, sid) {
+  const s = alumno(sid);
+  if (!s) { v.innerHTML = '<div class="error">No se encontró al alumno.</div><p><a class="btn" href="#/">Ir al inicio</a></p>'; return; }
+  fijarEscuela(escDe(s.g));
+  $('#titulo').textContent = 'Perfil del alumno';
+  const per = S.perPerfil || 'mes', [ini, fin, txtPer] = rangoPerfil(per);
+  const d = datosPerfil(s, ini, fin), f = hoy();
+  const incs = incidencias().filter(o => o.s === s.id).sort((a, b) => (b.f + (b.hora || '')).localeCompare(a.f + (a.hora || '')));
+  const incsPer = incs.filter(o => o.f >= ini && o.f <= fin);
+  const mats = materiasDe(s.g), hoyE = mats.map(m => [m, estado(s.id, f, m)]).filter(([, e]) => e);
+  const img = fotoDe(s.id), volver = S.vistaPrevPerfil || `#/lista/${encodeURIComponent(s.g)}`;
+  const ESTX = { A: 'Asistencia', F: 'Falta', B: 'Ya no viene' };
+  const tot = d.T + d.AV + d.N, pc = n => tot ? (100 * n / tot).toFixed(1) : 0;
+  const pend = pendientesTodos().filter(p => !p.hecho && p.g === s.g);
+  const baja = (s.bajas || []).some(b => b.desde <= f && (!b.hasta || b.hasta >= f));
+  v.innerHTML = `<div class="perfil">
+    <div class="pf-cab">
+      <a class="pf-volver" href="${h(volver)}">‹ Volver</a>
+      <div class="pf-id">
+        <button type="button" class="pf-foto" data-acc="foto" data-s="${h(s.id)}" aria-label="${img ? 'Ver o cambiar foto' : 'Agregar foto'}">${img ? `<img src="${img}" alt="">` : `<span>${h(iniciales(s))}</span>`}<i>📷</i></button>
+        <div><h2>${h(nombreCompleto(s))}</h2>
+          <p>${h(nombreGrupoH(s.g))} · ${h(escuela(escDe(s.g)).corto)}${s.nc ? ` · N.° lista ${h(s.nc)}` : ''}${baja ? ' · <b>ya no viene</b>' : ''}</p>
+          <p class="pf-hoy">${hoyE.length ? hoyE.map(([m, e]) => `<span class="est-${e}">Hoy ${h(nombreMateria(m, s.g).replace(/ (I|II|III)$/, ''))}: ${ESTX[e] || e}</span>`).join('') : '<span>Hoy: sin registrar</span>'}</p></div>
+      </div>
+    </div>
+    <div class="seg pf-seg">${[['semana', 'Semana'], ['mes', 'Mes'], ['ciclo', 'Ciclo']].map(([k, t]) => `<button type="button" data-acc="per" data-p="${k}" class="${per === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="pf-stats">
+      <div class="pf-st ok"><b>${d.A}</b><span>Asistencias${d.pctAsis != null ? ` · ${d.pctAsis}%` : ''}</span></div>
+      <div class="pf-st mal"><b>${d.F}</b><span>Faltas</span></div>
+      <div class="pf-st tr"><b>${d.cumpl == null ? '—' : d.cumpl + '%'}</b><span>Trabajos cumplidos</span></div>
+      <div class="pf-st inc"><b>${incsPer.length}</b><span>Incidencias</span></div>
+    </div>
+    <button type="button" class="btn pf-inc" data-acc="inc" data-s="${h(s.id)}">📝 Registrar incidencia</button>
+    <div class="card">
+      <h3>Trabajos · ${h(txtPer)}</h3>
+      ${tot ? `<div class="pf-barra"><span style="width:${pc(d.T)}%;background:var(--verde)"></span><span style="width:${pc(d.AV)}%;background:var(--ambar)"></span><span style="width:${pc(d.N)}%;background:var(--rojo)"></span></div>
+      <p class="tenue">${d.T} terminó · ${d.AV} avance · ${d.N} no hizo nada (de ${tot} actividades)</p>` : '<p class="tenue">Sin trabajos registrados en este periodo.</p>'}
+      ${mats.length ? `<h3>Por materia</h3><ul class="pf-lista">${mats.map(m => { const x = d.porMat[m] || { A: 0, F: 0, n: 0, pts: 0 }; return `<li><span>${h(nombreMateria(m, s.g))}</span><span class="tenue">${x.A} asist. · ${x.F} falta(s) · ${x.n ? Math.round(100 * x.pts / x.n) + '% trabajos' : 'sin trabajos'}</span></li>`; }).join('')}</ul>` : ''}
+    </div>
+    <div class="card">
+      <h3>Faltas · ${h(txtPer)}</h3>
+      ${d.faltas.length ? `<ul class="pf-lista">${d.faltas.slice(0, 12).map(x => `<li><span>${h(fmtLargo(x.f))}</span><span class="pf-f">${h(nombreMateria(x.m, s.g).replace(/ (I|II|III)$/, ''))}</span></li>`).join('')}</ul>${d.faltas.length > 12 ? `<p class="tenue">y ${d.faltas.length - 12} más.</p>` : ''}` : '<p class="tenue">Sin faltas en este periodo. 🎉</p>'}
+    </div>
+    <div class="card">
+      <h3>Incidencias (bitácora) · todas</h3>
+      ${incs.length ? `<ul class="pf-lista">${incs.map(o => `<li><a href="#/inc/${encodeURIComponent(o.id)}"><span>Folio ${folioTxt(o.folio)} · ${h(fmtF(o.f))} · ${h(tiposTxt(o) || 'sin tipo')}</span><span class="${incCompleta(o) ? 'pf-ok' : 'pf-pend'}">${incCompleta(o) ? 'Lista' : 'Por redactar'}</span></a></li>`).join('')}</ul>` : '<p class="tenue">Sin incidencias registradas.</p>'}
+    </div>
+    ${pend.length ? `<div class="card"><h3>Pendientes con su grupo</h3><ul class="pf-lista">${pend.map(p => `<li><span>${h(p.txt)}</span><span class="tenue">${h(etiquetaFecha(p))}</span></li>`).join('')}</ul></div>` : ''}
+  </div>`;
+  v.onclick = async ev => {
+    const b = ev.target.closest('[data-acc]'); if (!b) return;
+    if (b.dataset.acc === 'per') { S.perPerfil = b.dataset.p; render(); }
+    else if (b.dataset.acc === 'foto') abrirFoto(s.id);
+    else if (b.dataset.acc === 'inc') { await abrirIncidencia(s.id, hoy(), materiaDeHoy(s.g) || mats[0] || 'TEC'); render(); }
+  };
+}
+
+/* ---------------- Evidencias fotográficas (v3.2) ----------------
+   Las fotos se guardan SOLO en este dispositivo (base aparte), porque pesan
+   demasiado para la Hoja de Google de sincronización. */
+let EVDB = null;
+function evDB() {
+  if (EVDB) return Promise.resolve(EVDB);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('asistencia-evidencias', 1);
+    r.onupgradeneeded = () => { const st = r.result.createObjectStore('fotos', { keyPath: 'id' }); st.createIndex('gm', 'gm'); };
+    r.onsuccess = () => { EVDB = r.result; res(EVDB); };
+    r.onerror = () => rej(r.error);
+  });
+}
+async function evOp(modo, fn) { const db = await evDB(); return new Promise((res, rej) => { const t = db.transaction('fotos', modo), st = t.objectStore('fotos'); const out = fn(st); t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = () => rej(t.error); }); }
+const evTodas = gm => evOp('readonly', st => gm ? st.index('gm').getAll(gm) : st.getAll());
+const evGuardar = foto => evOp('readwrite', st => st.put(foto));
+const evBorrar = id => evOp('readwrite', st => st.delete(id));
+async function reducirEvidencia(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('formato no compatible')); i.src = url; });
+    const max = 1280, k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, 0, c.width, c.height);
+    return { img: c.toDataURL('image/jpeg', 0.72), w: c.width, hgt: c.height };
+  } finally { URL.revokeObjectURL(url); }
+}
+let entradaEv = null, evPara = null;
+function pedirEvidencia(g, m, f) {
+  evPara = { g, m, f: f || hoy() };
+  if (!entradaEv) {
+    entradaEv = document.createElement('input');
+    entradaEv.type = 'file'; entradaEv.accept = 'image/*'; entradaEv.multiple = true; entradaEv.hidden = true;
+    document.body.appendChild(entradaEv);
+    entradaEv.onchange = async () => {
+      const files = [...entradaEv.files], p = evPara; entradaEv.value = '';
+      if (!files.length || !p) return;
+      const act = vivos('a').map(i => i.d).find(a => a.g === p.g && matDe(a) === p.m && a.entrega === p.f && a.nombre);
+      const r = await dialogo({ titulo: `📷 ${files.length} foto(s) · ${nombreGrupoH(p.g)} · ${nombreMateria(p.m, p.g)}`, ok: 'Guardar evidencia',
+        html: `<label class="campo"><span>Actividad o tema</span><input type="text" name="t" value="${h(act ? act.nombre : '')}" placeholder="Ej. Canción con teclado"></label>
+          <label class="campo"><span>Descripción (opcional)</span><textarea name="d" rows="2" placeholder="Ej. Los equipos ensayan la melodía"></textarea></label>
+          <label class="campo"><span>Fecha</span><input type="date" name="f" value="${h(p.f)}"></label>
+          <p class="tenue">Las fotos se guardan en este dispositivo para tu informe.</p>` });
+      if (!r) return;
+      const t = r.querySelector('[name=t]').value.trim(), d = r.querySelector('[name=d]').value.trim(), f = r.querySelector('[name=f]').value || p.f;
+      let ok = 0;
+      for (const file of files) {
+        try { const x = await reducirEvidencia(file); await evGuardar({ id: 'e' + Date.now().toString(36) + aleatorio(4), gm: p.g + '|' + p.m, g: p.g, m: p.m, esc: escDe(p.g), f, t, d, ...x, creada: new Date().toISOString() }); ok++; }
+        catch (e) { toast('No se pudo usar una imagen: ' + (e.message || e), { ms: 6000 }); }
+      }
+      if (ok) { toast(`${ok} evidencia(s) guardada(s).`, { accion: 'Ver', alPulsar: () => { location.hash = `#/evidencias/${encodeURIComponent(p.g)}/${p.m}`; } }); if (S.vistaActual === 'evidencias') render(); }
+    };
+  }
+  entradaEv.click();
+}
+function vistaEvidencias(v, gid, m) {
+  const esc = escActual() || '202';
+  const ops = []; gruposEsc(esc).forEach(g => materiasDe(g.id).forEach(mm => ops.push([g.id, mm])));
+  if (!ops.length) { v.innerHTML = '<div class="card"><h2>Evidencias</h2><p class="tenue">No hay grupos en esta escuela.</p></div>'; return; }
+  const foco = claseQueToca();
+  if (!gid || !grupo(gid)) { const x = foco && escDe(foco.c.g) === esc ? [foco.c.g, foco.c.m] : (S.evSel || ops[0]); location.replace(`#/evidencias/${encodeURIComponent(x[0])}/${x[1]}`); return; }
+  m = m || materiasDe(gid)[0] || 'TEC'; S.evSel = [gid, m];
+  $('#titulo').textContent = 'Evidencias · ' + nombreGrupoH(gid);
+  const f = hoy(), ini = S.evIni || f.slice(0, 8) + '01', fin = S.evFin || f;
+  v.innerHTML = `<div class="card">
+      <h2>📷 Evidencias de trabajo</h2>
+      <label class="campo"><span>Grupo y materia</span><select id="ev-gm">${ops.map(([g, mm]) => `<option value="${h(g + '|' + mm)}"${g === gid && mm === m ? ' selected' : ''}>${h(nombreGrupoH(g))} · ${h(nombreMateria(mm, g))}</option>`).join('')}</select></label>
+      <button type="button" class="btn primary ev-tomar" data-acc="ev-tomar">📷 Tomar o elegir fotos</button>
+      <p class="tenue">Las fotos se guardan solo en este dispositivo (no se sincronizan) para que no se llene tu Hoja de Google.</p>
+    </div>
+    <div class="card"><h3>Informe de evidencias</h3>
+      <div class="fila"><label class="campo" style="flex:1;min-width:140px"><span>Desde</span><input type="date" id="ev-ini" value="${h(ini)}"></label><label class="campo" style="flex:1;min-width:140px"><span>Hasta</span><input type="date" id="ev-fin" value="${h(fin)}"></label></div>
+      <button type="button" class="btn" data-acc="ev-imp">🖨️ Imprimir informe (PDF)</button>
+    </div>
+    <div id="ev-galeria"><p class="tenue">Cargando fotos…</p></div>`;
+  const pintar = async () => {
+    const todas = (await evTodas(gid + '|' + m)).sort((a, b) => (b.f + b.creada).localeCompare(a.f + a.creada));
+    const gal = $('#ev-galeria'); if (!gal) return;
+    if (!todas.length) { gal.innerHTML = '<div class="card"><p class="tenue">Aún no hay fotos de este grupo y materia. Toca «📷 Tomar o elegir fotos».</p></div>'; return; }
+    const porDia = {}; todas.forEach(x => (porDia[x.f] = porDia[x.f] || []).push(x));
+    gal.innerHTML = Object.entries(porDia).map(([dia, xs]) => `<div class="card"><h3>${h(fmtLargo(dia))}</h3><div class="ev-grid">${xs.map(x => `<button type="button" class="ev-ft" data-acc="ev-ver" data-id="${h(x.id)}"><img src="${x.img}" alt="${h(x.t || 'Evidencia')}" loading="lazy">${x.t ? `<span>${h(x.t)}</span>` : ''}</button>`).join('')}</div></div>`).join('');
+    S.evCache = todas;
+  };
+  pintar();
+  $('#ev-gm').onchange = e => { const [g, mm] = e.target.value.split('|'); location.hash = `#/evidencias/${encodeURIComponent(g)}/${mm}`; };
+  $('#ev-ini').onchange = e => { S.evIni = e.target.value; };
+  $('#ev-fin').onchange = e => { S.evFin = e.target.value; };
+  v.onclick = async ev => {
+    const b = ev.target.closest('[data-acc]'); if (!b) return;
+    if (b.dataset.acc === 'ev-tomar') pedirEvidencia(gid, m, hoy());
+    else if (b.dataset.acc === 'ev-imp') imprimirEvidencias(gid, m, $('#ev-ini').value || ini, $('#ev-fin').value || fin);
+    else if (b.dataset.acc === 'ev-ver') {
+      const x = (S.evCache || []).find(y => y.id === b.dataset.id); if (!x) return;
+      const r = await dialogo({ titulo: x.t || 'Evidencia', ok: 'Guardar cambios', html: `<img src="${x.img}" alt="" class="ev-grande">
+        <label class="campo"><span>Actividad o tema</span><input type="text" name="t" value="${h(x.t || '')}"></label>
+        <label class="campo"><span>Descripción</span><textarea name="d" rows="2">${h(x.d || '')}</textarea></label>
+        <label class="campo"><span>Fecha</span><input type="date" name="f" value="${h(x.f)}"></label>
+        <p><button type="button" class="btn danger small" id="ev-borrar">Eliminar foto</button></p>`,
+        alAbrir: c => { c.querySelector('#ev-borrar').onclick = async () => { if (await confirmar('Eliminar foto', 'Esta foto se borrará de este dispositivo. No se puede recuperar.', 'Eliminar')) { await evBorrar(x.id); toast('Foto eliminada.'); pintar(); } }; } });
+      if (!r) return;
+      await evGuardar({ ...x, t: r.querySelector('[name=t]').value.trim(), d: r.querySelector('[name=d]').value.trim(), f: r.querySelector('[name=f]').value || x.f });
+      toast('Evidencia actualizada.'); pintar();
+    }
+  };
+}
+async function imprimirEvidencias(gid, m, ini, fin) {
+  const xs = (await evTodas(gid + '|' + m)).filter(x => x.f >= ini && x.f <= fin).sort((a, b) => (a.f + a.creada).localeCompare(b.f + b.creada));
+  if (!xs.length) { toast('No hay fotos en ese periodo.'); return; }
+  const esc = escDe(gid), db = typeof datosBit === 'function' ? datosBit(esc) : { nombre: nombreEscuelaReporte(esc), cct: '' };
+  const pag = []; for (let i = 0; i < xs.length; i += 4) pag.push(xs.slice(i, i + 4));
+  let st = $('#estilo-pagina'); if (!st) { st = document.createElement('style'); st.id = 'estilo-pagina'; document.head.appendChild(st); }
+  st.textContent = '@page{size:letter portrait;margin:12mm 14mm}';
+  $('#impresion').innerHTML = `<div class="evi">${pag.map((p, k) => `<section class="evi-pag">
+    <div class="evi-cab"><div><b>${h(db.nombre)}</b>${db.cct ? ` · C.C.T. ${h(db.cct)}` : ''}<br>Docente: ${h(typeof docenteBit === 'function' ? docenteBit() : '')}</div><div class="evi-der">EVIDENCIAS DE TRABAJO<br><small>${h(nombreGrupoH(gid))} · ${h(nombreMateria(m, gid))} · ${h(fmtF(ini))} al ${h(fmtF(fin))}</small></div></div>
+    <div class="evi-grid">${p.map(x => `<figure><img src="${x.img}" alt=""><figcaption><b>${h(fmtF(x.f))}${x.t ? ' · ' + h(x.t) : ''}</b>${x.d ? `<br>${h(x.d)}` : ''}</figcaption></figure>`).join('')}</div>
+    <div class="evi-pie">Página ${k + 1} de ${pag.length} · ${xs.length} evidencia(s)</div></section>`).join('')}</div>`;
+  setTimeout(() => window.print(), 150);
+}
+
 /* ---------------- Mis pendientes (v3.0) ---------------- */
 function pendientesTodos() { return vivos('n').map(i => i.d); }
 function pendEsc(d) { return d.g ? escDe(d.g) : (d.esc || '202'); }
@@ -523,6 +726,7 @@ async function marcarPendiente(id) {
   revisarAlerta(false); render();
 }
 async function manejarPendiente(acc, b) {
+  if (acc === 'ev-rapida') { pedirEvidencia(b.dataset.g, b.dataset.m, S.vistaActual === 'lista' ? S.fechaLista : S.vistaActual === 'trabajos' ? S.fechaTrab : hoy()); return true; }
   if (acc === 'pend-add') { editarPendiente(null, { g: b.dataset.g || '', m: b.dataset.m || '' }); return true; }
   if (acc === 'pend-ok') { marcarPendiente(b.dataset.id); return true; }
   if (acc === 'pend-ed') { editarPendiente(b.dataset.id); return true; }
@@ -533,7 +737,7 @@ async function manejarPendiente(acc, b) {
 function htmlPendGrupo(gid, m) {
   const ps = pendDelGrupo(gid, m);
   return `<div class="pend-grupo">${ps.map(d => `<div class="pg${pendUrgente(d) ? ' urg' : ''}"><span>📌 <b>${h(d.txt)}</b><small>${h(etiquetaFecha(d))}</small></span><button type="button" class="btn small" data-acc="pend-ok" data-id="${h(d.id)}">Hecho</button></div>`).join('')}
-    <button type="button" class="pg-add" data-acc="pend-add" data-g="${h(gid)}" data-m="${h(m)}">＋ Pendiente para este grupo</button></div>`;
+    <div class="pg-acc"><button type="button" class="pg-add" data-acc="pend-add" data-g="${h(gid)}" data-m="${h(m)}">＋ Pendiente para este grupo</button><button type="button" class="pg-add" data-acc="ev-rapida" data-g="${h(gid)}" data-m="${h(m)}">📷 Foto de evidencia</button><a class="pg-add" href="#/evidencias/${encodeURIComponent(gid)}/${h(m)}">Ver evidencias</a></div></div>`;
 }
 /* -- Alerta roja y sonido -- */
 function alarmaS() { if (!audioCtx(false)) return; [0, 0.5].forEach(b => [[988, 0], [784, 0.14], [988, 0.28]].forEach(([f, c]) => { notaS(f, 0.16, 0.12, 'triangle', b + c); notaS(f * 2, 0.08, 0.03, 'sine', b + c); })); }
@@ -665,7 +869,7 @@ function vistaInicio(v) {
     icono('#/reporte', '#185fa5', SV('<path d="M3 12h4v8h-4zM10 8h4v12h-4zM17 4h4v16h-4z"/>'), 'Reportes'),
     icono(`#/e/${h(escA)}`, '#0f6e56', SV('<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2M16 3.13a4 4 0 0 1 0 7.75M21 21v-2a4 4 0 0 0 -3 -3.85"/>'), 'Grupos'),
     icono('whatsapp://', '#25d366', SV('<path d="M3 21l1.65 -3.8a9 9 0 1 1 3.4 2.9l-5.05 .9"/><path d="M9 10a.5 .5 0 0 0 1 0v-1a.5 .5 0 0 0 -1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0 -1h-1a.5 .5 0 0 0 0 1"/>'), 'WhatsApp', ' data-acc="whatsapp"'),
-    icono('#/config', '#5f5e5a', SV('<path d="M10.3 4.3c.4 -1.8 3 -1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5 -.9 3.3 .8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8 .4 1.8 3 0 3.4a1.7 1.7 0 0 0 -1 2.6c.9 1.5 -.9 3.3 -2.4 2.4a1.7 1.7 0 0 0 -2.6 1c-.4 1.8 -3 1.8 -3.4 0a1.7 1.7 0 0 0 -2.5 -1c-1.6 .9 -3.3 -.9 -2.4 -2.4a1.7 1.7 0 0 0 -1.1 -2.6c-1.8 -.4 -1.8 -3 0 -3.4a1.7 1.7 0 0 0 1.1 -2.5c-.9 -1.6 .9 -3.3 2.4 -2.4c1 .6 2.3 .1 2.5 -1.1z"/><circle cx="12" cy="12" r="3"/>'), 'Ajustes'),
+    icono('#/evidencias', '#ff9500', SV('<path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><circle cx="12" cy="13" r="3"/>'), 'Evidencias'),
   ].join('');
   // estadísticas de la semana
   const [lun] = rangoSemana(f), dias = [0, 1, 2, 3, 4].map(i => sumarDias(lun, i)).filter(x => x <= f);
@@ -836,6 +1040,7 @@ function vistaLista(v, gid, mArg) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (acc === 'perfil') { S.vistaPrevPerfil = location.hash; location.hash = '#/alumno/' + encodeURIComponent(b.dataset.s); return; }
     if (await manejarPendiente(acc, b)) return;
     if (acc === 'inc') { abrirIncidencia(b.dataset.s, S.fechaLista, m); return; }
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaLista = diaDeClaseVecino(gid, S.fechaLista, acc === 'dia-sig' ? 1 : -1, m); render(); }
@@ -907,7 +1112,7 @@ function filaAlumno(s, i, f, m = S.mat || 'TEC') {
   const dis = listaBloqueada(s.g, f, m) ? ' disabled' : '';
   const nInc = incDe(s.id, f).length;
   return `<li class="alumno st-${cls}" id="al-${h(s.id)}">
-    <div class="nom">${avatar(s)}<span class="nom-t" data-acc="inc" data-s="${h(s.id)}" role="button" tabindex="0" title="Anotar incidencia"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><button type="button" class="b-inc${nInc ? ' con' : ''}" data-acc="inc" data-s="${h(s.id)}" aria-label="Incidencia de ${h(nombreCompleto(s))}">📝${nInc ? `<b>${nInc}</b>` : ''}</button><span class="estado-txt ${cls}">${e === 'A' ? '✓ ' : e === 'F' ? '✗ ' : ''}${ESTADO_TXT[e]}</span></div>
+    <div class="nom">${avatar(s)}<span class="nom-t" data-acc="perfil" data-s="${h(s.id)}" role="button" tabindex="0" title="Ver perfil"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><button type="button" class="b-inc${nInc ? ' con' : ''}" data-acc="inc" data-s="${h(s.id)}" aria-label="Incidencia de ${h(nombreCompleto(s))}">📝${nInc ? `<b>${nInc}</b>` : ''}</button><span class="estado-txt ${cls}">${e === 'A' ? '✓ ' : e === 'F' ? '✗ ' : ''}${ESTADO_TXT[e]}</span></div>
     <div class="botones">
       <button class="b-est A" data-acc="A" data-s="${h(s.id)}" aria-pressed="${e === 'A'}"${dis}>${e === 'A' ? '✓ ' : ''}Asistencia</button>
       <button class="b-est F" data-acc="F" data-s="${h(s.id)}" aria-pressed="${e === 'F'}"${dis}>${e === 'F' ? '✗ ' : ''}Falta</button>
@@ -1063,6 +1268,7 @@ async function reducirFoto(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 function refrescarFilaFoto(sid) {
+  if (S.vistaActual === 'alumno') { render(); return; }
   document.querySelectorAll(`.avatar[data-s="${CSS.escape(sid)}"]`).forEach(b => { const s = alumno(sid); if (s) b.outerHTML = avatar(s); });
 }
 function abrirFoto(sid) {
@@ -1558,6 +1764,7 @@ function vistaTrabajos(v, gid, mArg) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (acc === 'perfil') { S.vistaPrevPerfil = location.hash; location.hash = '#/alumno/' + encodeURIComponent(b.dataset.s); return; }
     if (await manejarPendiente(acc, b)) return;
     if (acc === 'dia-ant' || acc === 'dia-sig') { S.fechaTrab = diaDeClaseVecino(gid, S.fechaTrab, acc === 'dia-sig' ? 1 : -1, m); render(); }
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
@@ -1625,6 +1832,7 @@ function vistaTrabajo(v, gid, aid) {
     const acc = b.dataset.acc;
     if (acc === 'foto') { abrirFoto(b.dataset.s); return; }
     if (acc === 'filtro') { tocarFiltro(b.dataset.fil); return; }
+    if (acc === 'perfil') { S.vistaPrevPerfil = location.hash; location.hash = '#/alumno/' + encodeURIComponent(b.dataset.s); return; }
     if (await manejarPendiente(acc, b)) return;
     if (acc === 'wT' || acc === 'wA' || acc === 'wN') marcarTrab(aid, b.dataset.s, acc.slice(1));
     else if (acc === 'orden') { await setMeta('orden', modo === 'az' ? 'reporte' : 'az'); render(); }
@@ -1643,7 +1851,7 @@ function filaTrab(s, i, a) {
   const cls = e ? 'w' + e : 'N0';
   const btn = (k, txt) => `<button class="b-est w${k}${ef.auto && k === 'N' ? ' auto' : ''}" data-acc="w${k}" data-s="${h(s.id)}" aria-pressed="${e === k}">${e === k ? '● ' : ''}${txt}</button>`;
   return `<li class="alumno st-${cls}${ef.auto ? ' falto' : ''}" id="al-${h(s.id)}">
-    <div class="nom">${avatar(s)}<span class="nom-t"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><span class="estado-txt ${e ? 'w' + e : 'N'}">${TRAB_TXT[e]}${ef.auto ? ' · faltó' : ''}${e && w && w.f && !a.diaria ? ' · ' + fmtF(w.f).slice(0, 5) : ''}${tarde ? ' · tarde' : ''}</span></div>
+    <div class="nom">${avatar(s)}<span class="nom-t" data-acc="perfil" data-s="${h(s.id)}" role="button" tabindex="0" title="Ver perfil"><span class="num">${i}.</span><b>${h(nombreCompleto(s))}</b></span><span class="estado-txt ${e ? 'w' + e : 'N'}">${TRAB_TXT[e]}${ef.auto ? ' · faltó' : ''}${e && w && w.f && !a.diaria ? ' · ' + fmtF(w.f).slice(0, 5) : ''}${tarde ? ' · tarde' : ''}</span></div>
     <div class="botones">${btn('T', 'Terminó')}${btn('A', 'Avance')}${btn('N', 'Nada')}</div></li>`;
 }
 function pintarTrabajos(a) {
