@@ -610,3 +610,8 @@ code.blk{background:var(--sup2);color:var(--texto)}
 .pf-st.ok b{color:#30d158}.pf-st.mal b{color:#ff453a}.pf-st.tr b{color:#a5a3ff}.pf-st.inc b{color:#ff7aa8}
 }
 @media print{body{background:#fff !important}}
+.masc-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:.3rem 0 .6rem}
+.masc-op{display:flex;flex-direction:column;align-items:center;gap:.2rem;border:2px solid var(--borde);border-radius:16px;background:var(--sup);padding:.4rem .2rem .5rem;font:inherit;font-size:.8rem;color:var(--texto);cursor:pointer}
+.masc-op svg{width:72px;height:68px;overflow:visible}
+.masc-op.on{border-color:var(--azul);box-shadow:0 0 0 3px var(--acento-f)}
+.masc-op .mk-ojc,.masc-op .mk-ojm,.masc-op .mk-boca,.masc-op .mk-zzz,.masc-op .mk-pata2{opacity:0}

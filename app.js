@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const APP_VERSION = '3.2.1';
+const APP_VERSION = '3.3.0';
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const DIA_LETRA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -369,6 +369,54 @@ const MIKE_SVG = `<svg viewBox="0 0 160 152" role="img" aria-label="Mike, tu chi
 <path class="mk-pata2" d="M118 72 Q126 98 108 114 L100 106 Q112 94 108 74 Z" fill="#e3bb84"/></g>
 <g class="mk-zzz" font-family="Arial,sans-serif" font-weight="700" fill="#378ADD"><text class="mk-z1" x="108" y="40" font-size="16">z</text><text class="mk-z2" x="112" y="34" font-size="13">z</text><text class="mk-z3" x="116" y="28" font-size="11">z</text></g>
 </g></svg>`;
+/* Mascotas: chihuahua, pastor inglés y mestizo (mismas partes animadas) */
+const MASCOTAS = { chihuahua: 'Chihuahua', pastor: 'Pastor inglés', mestizo: 'Mestizo café' };
+function mascotaTipo() { return MASCOTAS[S.meta.mascota] ? S.meta.mascota : 'chihuahua'; }
+function mascotaNombre() { return (S.meta.mascotaNombre || 'Mike').slice(0, 10); }
+function svgMascota(tipo = mascotaTipo(), nombre = mascotaNombre()) {
+  const placa = h(nombre.toUpperCase());
+  const zzz = `<g class="mk-zzz" font-family="Arial,sans-serif" font-weight="700" fill="#378ADD"><text class="mk-z1" x="108" y="40" font-size="16">z</text><text class="mk-z2" x="112" y="34" font-size="13">z</text><text class="mk-z3" x="116" y="28" font-size="11">z</text></g>`;
+  const collar = (y, c = '#185FA5') => `<path d="M60 ${y} Q80 ${y + 10} 100 ${y} L99 ${y + 5} Q80 ${y + 15} 61 ${y + 5} Z" fill="${c}"/><circle cx="80" cy="${y + 12}" r="6.5" fill="#EF9F27"/><text x="80" y="${y + 14}" text-anchor="middle" font-size="${placa.length > 5 ? 3.6 : 5}" font-weight="700" fill="#633806" font-family="Arial,sans-serif">${placa}</text>`;
+  const ojos = (y, lid) => `<g class="mk-ojo"><circle cx="69" cy="${y}" r="6.5" fill="#2b1d14"/><circle cx="91" cy="${y}" r="6.5" fill="#2b1d14"/><circle cx="71" cy="${y - 2}" r="2.2" fill="#fff"/><circle cx="93" cy="${y - 2}" r="2.2" fill="#fff"/></g>
+<g class="mk-ojc"><path d="M62 ${y + 1} Q69 ${y + 5} 76 ${y + 1}" stroke="#2b1d14" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M84 ${y + 1} Q91 ${y + 5} 98 ${y + 1}" stroke="#2b1d14" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>
+<g class="mk-ojm"><circle cx="69" cy="${y + 1}" r="6" fill="#2b1d14"/><circle cx="91" cy="${y + 1}" r="6" fill="#2b1d14"/><rect x="62" y="${y - 7}" width="14" height="8" fill="${lid}"/><rect x="84" y="${y - 7}" width="14" height="8" fill="${lid}"/></g>`;
+  if (tipo === 'pastor') return `<svg viewBox="0 0 160 152" role="img" aria-label="${h(nombre)}, tu pastor inglés"><g class="mk-todo">
+<g class="mk-cola"><circle cx="112" cy="100" r="9" fill="#8e8e98"/><circle cx="118" cy="94" r="6" fill="#a1a1aa"/></g>
+<g class="mk-cuerpo"><g fill="#8e8e98"><circle cx="100" cy="112" r="19"/><circle cx="104" cy="126" r="15"/></g>
+<g fill="#f4f2ee"><circle cx="80" cy="96" r="17"/><circle cx="70" cy="112" r="22"/><circle cx="82" cy="122" r="20"/><circle cx="64" cy="128" r="16"/></g>
+<rect x="66" y="128" width="9" height="18" rx="4.5" fill="#f4f2ee"/><rect x="84" y="128" width="9" height="18" rx="4.5" fill="#f4f2ee"/>
+<ellipse cx="70" cy="146" rx="7" ry="3.5" fill="#e4e1da"/><ellipse cx="89" cy="146" rx="7" ry="3.5" fill="#e4e1da"/>
+<ellipse class="mk-pata" cx="105" cy="136" rx="10" ry="9" fill="#a1a1aa"/></g>
+<g class="mk-cabeza">
+<g fill="#8e8e98"><circle cx="52" cy="58" r="11"/><circle cx="108" cy="58" r="11"/></g>
+<g fill="#f4f2ee"><circle cx="80" cy="40" r="20"/><circle cx="62" cy="46" r="15"/><circle cx="98" cy="46" r="15"/><circle cx="58" cy="64" r="14"/><circle cx="102" cy="64" r="14"/><circle cx="80" cy="64" r="24"/><circle cx="66" cy="82" r="12"/><circle cx="94" cy="82" r="12"/></g>
+${ojos(60, '#ecebe6')}
+<path transform="translate(0 -6)" d="M56 54 Q64 42 72 52 Q76 44 80 52 Q84 44 88 52 Q96 42 104 54 Q98 60 90 57 Q84 61 80 57 Q76 61 70 57 Q62 60 56 54Z" fill="#ecebe6"/>
+<ellipse cx="80" cy="73" rx="7" ry="5" fill="#1d1d1f"/><ellipse cx="78" cy="71.5" rx="2" ry="1.2" fill="#5a5a5e"/>
+<path d="M74 79 Q77 82 80 79 Q83 82 86 79" stroke="#8a5a50" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<ellipse class="mk-boca" cx="80" cy="83" rx="5" ry="5" fill="#c4545b"/>
+${collar(90)}
+<path class="mk-pata2" d="M118 72 Q126 98 108 114 L100 106 Q112 94 108 74 Z" fill="#a1a1aa"/></g>
+${zzz}</g></svg>`;
+  if (tipo === 'mestizo') return `<svg viewBox="0 0 160 152" role="img" aria-label="${h(nombre)}, tu perro mestizo"><g class="mk-todo">
+<path class="mk-cola" d="M106 106 Q130 98 134 72 Q135 64 130 66 Q126 88 104 98 Z" fill="#8a5528"/>
+<g class="mk-cuerpo"><ellipse cx="80" cy="114" rx="29" ry="24" fill="#a8683a"/><ellipse cx="78" cy="119" rx="13" ry="16" fill="#c98d5c"/>
+<rect x="67" y="124" width="8" height="22" rx="4" fill="#a8683a"/><rect x="85" y="124" width="8" height="22" rx="4" fill="#a8683a"/>
+<ellipse cx="71" cy="146" rx="6.5" ry="3.2" fill="#6b3f1d"/><ellipse cx="89" cy="146" rx="6.5" ry="3.2" fill="#6b3f1d"/>
+<ellipse class="mk-pata" cx="103" cy="134" rx="9.5" ry="9" fill="#8a5528"/></g>
+<g class="mk-cabeza">
+<path d="M58 46 Q44 30 46 58 Q50 70 60 62 Z" fill="#6b3f1d"/><path d="M102 46 Q116 30 114 58 Q110 70 100 62 Z" fill="#6b3f1d"/>
+<circle cx="80" cy="60" r="25" fill="#a8683a"/><ellipse cx="80" cy="46" rx="10" ry="8" fill="#b8784a"/>
+${ojos(57, '#a8683a')}
+<path d="M66 64 Q80 58 94 64 Q98 80 80 84 Q62 80 66 64Z" fill="#2b211b"/>
+<ellipse cx="80" cy="68" rx="5.5" ry="4" fill="#0e0b09"/><ellipse cx="78.5" cy="67" rx="1.6" ry="1" fill="#4a3f38"/>
+<path d="M74 75 Q77 78 80 75 Q83 78 86 75" stroke="#0e0b09" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<ellipse class="mk-boca" cx="80" cy="80" rx="5" ry="5" fill="#c4545b"/>
+${collar(84, '#d70015')}
+<path class="mk-pata2" d="M118 72 Q126 98 108 114 L100 106 Q112 94 108 74 Z" fill="#8a5528"/></g>
+${zzz}</g></svg>`;
+  return MIKE_SVG.replace('aria-label="Mike, tu chihuahua"', `aria-label="${h(nombre)}, tu chihuahua"`).replace(/<text x="80" y="100"[^>]*>MIKE<\/text>/, `<text x="80" y="100" text-anchor="middle" font-size="${placa.length > 5 ? 3.6 : 5}" font-weight="700" fill="#633806" font-family="Arial,sans-serif">${placa}</text>`);
+}
 const MK = { estado: '', hasta: 0, ultimaAct: Date.now(), t: null };
 function mikeVisible() { return !S.meta.mikeOculto && !(navigator.webdriver && !window.__mikePrueba); }
 function mikeEstado(e, ms = 0, globo = '') {
@@ -393,7 +441,7 @@ function montarMike() {
   if (!mikeVisible()) { if (el) el.remove(); return; }
   if (el) return;
   el = document.createElement('div'); el.id = 'mike';
-  el.innerHTML = `<div id="mike-globo" hidden></div>${MIKE_SVG}`;
+  el.innerHTML = `<div id="mike-globo" hidden></div>${svgMascota()}`;
   document.body.appendChild(el);
   const pos = S.meta.mikePos;
   const colocar = (x, y) => { const w = el.offsetWidth || 74, hgt = el.offsetHeight || 70; x = Math.max(0, Math.min(innerWidth - w, x)); y = Math.max(60, Math.min(innerHeight - hgt - 64, y)); el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; };
@@ -2776,13 +2824,17 @@ function vistaConfig(v) {
     } catch { }
     location.reload();
   };
-  v.insertAdjacentHTML('afterbegin', `<div class="card" id="cfg-mike"><h2>🐶 Mike</h2>
-    <label class="interruptor"><input type="checkbox" id="mk-ver"${S.meta.mikeOculto ? '' : ' checked'}> Mostrar a Mike en la app</label>
+  v.insertAdjacentHTML('afterbegin', `<div class="card" id="cfg-mike"><h2>🐶 Tu mascota</h2>
+    <div class="masc-ops">${Object.entries(MASCOTAS).map(([k, t]) => `<button type="button" class="masc-op${mascotaTipo() === k ? ' on' : ''}" data-masc="${k}">${svgMascota(k, mascotaNombre())}<span>${t}</span></button>`).join('')}</div>
+    <label class="campo"><span>Nombre de tu mascota (sale en su placa)</span><input type="text" id="mk-nombre" maxlength="10" value="${h(mascotaNombre())}"></label>
+    <label class="interruptor"><input type="checkbox" id="mk-ver"${S.meta.mikeOculto ? '' : ' checked'}> Mostrar a tu mascota en la app</label>
     <label class="interruptor"><input type="checkbox" id="mk-son"${S.meta.mikeMudo ? '' : ' checked'}> Sonidos (ladrido y festejo)</label>
     <p class="tenue">Puedes arrastrarlo a otra parte de la pantalla. <button type="button" class="btn small" id="mk-pos">Regresarlo a su lugar</button></p></div>`);
+  $$('.masc-op', v).forEach(b => b.onclick = async () => { await setMeta('mascota', b.dataset.masc); const el = $('#mike'); if (el) el.remove(); montarMike(); render(); toast(`Ahora te acompaña tu ${MASCOTAS[b.dataset.masc].toLowerCase()}.`); });
+  $('#mk-nombre').onchange = async e => { await setMeta('mascotaNombre', e.target.value.trim() || 'Mike'); const el = $('#mike'); if (el) el.remove(); montarMike(); render(); toast('Nombre guardado.'); };
   $('#mk-ver').onchange = async e => { await setMeta('mikeOculto', !e.target.checked); montarMike(); };
   $('#mk-son').onchange = async e => { await setMeta('mikeMudo', !e.target.checked); };
-  $('#mk-pos').onclick = async () => { await setMeta('mikePos', null); const el = $('#mike'); if (el) el.remove(); montarMike(); toast('Mike regresó a su lugar.'); };
+  $('#mk-pos').onclick = async () => { await setMeta('mikePos', null); const el = $('#mike'); if (el) el.remove(); montarMike(); toast(`${mascotaNombre()} regresó a su lugar.`); };
 }
 function vistaConfigBase(v) {
   $('#titulo').textContent = 'Configuración y respaldo';
